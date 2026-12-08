@@ -19,6 +19,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # Node 22 currently bundles npm 10; upgrade to npm 11.6+ to avoid
+      # the Arborist optional-peer dependency-tree crash with Vitest 4.1.
+      - run: npm install --global npm@11.6.0
+      - run: npm --version
       - run: npm install
       - run: npm test
       - run: npm run build
