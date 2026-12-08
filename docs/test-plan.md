@@ -18,6 +18,7 @@ Run `npm run worker:dev` in one terminal and `npm run dev` in another. Open the 
 - Reject null, array, malformed JSON and missing-name request bodies for both room creation and joining.
 - Move from White; both clients should show the same board after server confirmation.
 - Try an out-of-turn move, malformed JSON, invalid coordinates and illegal move; server must reject them.
+- Send move messages with unexpected fields or invalid promotion values; server must reject them without changing the board.
 - Disconnect one client, wait for automatic retry, then confirm it receives the latest authoritative FEN.
 - Refresh a browser tab and confirm its session-only room credentials restore the same player connection and latest board.
 - Open the same room token in a second tab; verify the newer socket remains registered when the old socket closes.
