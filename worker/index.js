@@ -42,7 +42,7 @@ export default {
         return json({error:"Name must be 1–20 characters"},400);
       }
       for(let attempt=0;attempt<5;attempt++) {
-        const roomId=crypto.randomUUID().replaceAll("-","").slice(0,8).toUpperCase();
+        const roomId=crypto.randomUUID().replaceAll("-","").slice(0,12).toUpperCase();
         const stub=env.GAME_ROOMS.get(env.GAME_ROOMS.idFromName(roomId));
         const response=await stub.fetch(new Request("https://room.internal/create",{
           method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name:body.name.trim()})
