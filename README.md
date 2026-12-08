@@ -4,10 +4,12 @@
 
 ## Current prototype
 - Local chess with legal moves, promotion, undo, restart, board flip, move history and captured pieces.
-- Private room creation and joining UI connected to the Worker API.
-- WebSocket client sends moves to the server; server validates legal moves and broadcasts authoritative FEN.
-- Durable Object persists the current FEN and guest player tokens.
-- Chess rules unit tests and GitHub Actions test/build workflow.
+- Private room creation and joining through a Cloudflare Worker API.
+- WebSocket client sends moves to the server; the server validates legal moves and broadcasts authoritative FEN.
+- Durable Object persists the current FEN and player tokens.
+- Private-room reconnect support: session-only credentials are retained in the current browser tab, reconnect attempts use increasing delays, and the server sends the latest board state after reconnect or refresh.
+- WebSocket replacement is guarded so a stale connection cannot remove the newer connection from the room.
+- Chess rules unit tests and a GitHub Actions test/build workflow.
 
 ## Run locally (two terminals)
 Terminal 1 — Worker:
@@ -15,7 +17,6 @@ Terminal 1 — Worker:
 npm install
 npm run worker:dev
 ```
-
 Terminal 2 — frontend:
 ```sh
 npm run dev
@@ -29,7 +30,7 @@ npm run build
 ```
 
 ## MVP 0.1 limits
-This is an early prototype, not production-ready. Reconnection, clocks, draw offers, resign UI, matchmaking, ratings, chat, AI opponents, profiles and full security hardening are not complete. Room codes are eight characters and guest tokens are prototype credentials. Do not use this for valuable or competitive games.
+This remains an early prototype, not production-ready. Reconnection logic is implemented but has not yet been verified in a real two-device session. Clocks, draw offers, resign UI, matchmaking, ratings, chat, AI opponents, profiles and full security hardening are not complete. Room codes are eight characters and guest tokens currently have no expiry. Do not use this for valuable or competitive games.
 
 ## Guardrails
 - ₹0 budget; do not enable paid services or incur paid usage.
@@ -39,4 +40,4 @@ This is an early prototype, not production-ready. Reconnection, clocks, draw off
 - Original design and assets only.
 
 ## Verification status
-Files are committed, but the current environment has not executed npm install, tests, browser checks or a live two-device multiplayer session. Do not treat this prototype as verified until those checks pass. GitHub Actions status should be checked in the repository's Actions tab.
+The latest source changes are committed, but npm install, automated tests, production build, browser checks and a live two-device multiplayer/reconnection session have not been executed or confirmed in this work session. Do not treat the prototype as verified until those checks pass. Check the repository's Actions tab for workflow results.
