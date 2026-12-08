@@ -7,13 +7,20 @@ async function request(path, options = {}) {
   return worker.fetch(new Request(`https://chess.test${path}`, options));
 }
 
-async function createRoom(name = "White") {
+async function createRoom(name = "White", ip = "192.0.2.10") {
   const response = await request("/api/rooms", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "CF-Connecting-IP": ip },
     body: JSON.stringify({ name })
   });
   return { response, body: await response.json() };
+}
+
+async function issueTicket(roomId, token, ip = "192.0.2.20") {
+  return request(`/api/rooms/${roomId}/ticket`, {
+    method: "POST",
+    headers: { "Authorization": `Bearer ${token}`, "CF-Connecting-IP": ip }
+  });
 }
 
 describe("Toolwise Chess Worker API", () => {
@@ -41,17 +48,18 @@ describe("Toolwise Chess Worker API", () => {
     }
   });
 
-  it("creates a private room and returns a White player token", async () => {
-    const { response, body } = await createRoom();
+  it("creates a private room and returns a strong White player token", async () => {
+    const { response, body } = await createRoom("White", "192.0.2.11");
     expect(response.status).toBe(200);
     expect(body.roomId).toMatch(/^[A-Z0-9]{8}$/);
     expect(body.color).toBe("w");
-    expect(body.token).toEqual(expect.any(String));
+    expect(body.token).toMatch(/^[a-f0-9]{64}$/);
+    expect(body.expiresInSeconds).toBe(86400);
     expect(body.fen).toContain(" w ");
   });
 
   it("allows a second player to join the created room", async () => {
-    const { body: room } = await createRoom("Player One");
+    const { body: room } = await createRoom("Player One", "192.0.2.12");
     const response = await request(`/api/rooms/${room.roomId}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -60,12 +68,13 @@ describe("Toolwise Chess Worker API", () => {
     const joined = await response.json();
     expect(response.status).toBe(200);
     expect(joined.color).toBe("b");
-    expect(joined.token).toEqual(expect.any(String));
+    expect(joined.token).toMatch(/^[a-f0-9]{64}$/);
+    expect(joined.expiresInSeconds).toBe(86400);
     expect(joined.fen).toBe(room.fen);
   });
 
   it("rejects a third player when the room is full", async () => {
-    const { body: room } = await createRoom();
+    const { body: room } = await createRoom("White", "192.0.2.13");
     await request(`/api/rooms/${room.roomId}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -88,17 +97,50 @@ describe("Toolwise Chess Worker API", () => {
     expect(response.status).toBe(404);
   });
 
-  it("rejects an unauthorized WebSocket token", async () => {
-    const { body: room } = await createRoom();
-    const response = await request(
-      `/api/rooms/${room.roomId}/ws?token=not-a-valid-token`,
+  it("rejects missing or invalid credentials when requesting a WebSocket ticket", async () => {
+    const { body: room } = await createRoom("White", "192.0.2.14");
+    const missing = await issueTicket(room.roomId, "");
+    const invalid = await issueTicket(room.roomId, "not-a-player-token");
+    expect(missing.status).toBe(401);
+    expect(invalid.status).toBe(401);
+  });
+
+  it("accepts a valid ticket once and rejects its replay", async () => {
+    const { body: room } = await createRoom("White", "192.0.2.15");
+    const ticketResponse = await issueTicket(room.roomId, room.token, "192.0.2.25");
+    expect(ticketResponse.status).toBe(200);
+    const { ticket, expiresInSeconds } = await ticketResponse.json();
+    expect(ticket).toMatch(/^[a-f0-9]{64}$/);
+    expect(expiresInSeconds).toBe(60);
+
+    const connected = await request(
+      `/api/rooms/${room.roomId}/ws?ticket=${encodeURIComponent(ticket)}`,
       { headers: { upgrade: "websocket" } }
     );
-    expect(response.status).toBe(401);
+    expect(connected.status).toBe(101);
+    connected.webSocket.accept();
+    connected.webSocket.close();
+
+    const replay = await request(
+      `/api/rooms/${room.roomId}/ws?ticket=${encodeURIComponent(ticket)}`,
+      { headers: { upgrade: "websocket" } }
+    );
+    expect(replay.status).toBe(401);
+  });
+
+  it("limits room creation attempts from a single IP", async () => {
+    const ip = "198.51.100.77";
+    for (let i = 0; i < 10; i++) {
+      const created = await createRoom("Rate test", ip);
+      expect(created.response.status).toBe(200);
+    }
+    const blocked = await createRoom("Rate test", ip);
+    expect(blocked.response.status).toBe(429);
+    expect(blocked.response.headers.get("retry-after")).toBeTruthy();
   });
 
   it("accepts authenticated WebSockets and enforces turn order before broadcasting legal moves", async () => {
-    const { body: room } = await createRoom("White");
+    const { body: room } = await createRoom("White", "192.0.2.16");
     const joinedResponse = await request(`/api/rooms/${room.roomId}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -106,12 +148,19 @@ describe("Toolwise Chess Worker API", () => {
     });
     const black = await joinedResponse.json();
 
+    const [whiteTicketResponse, blackTicketResponse] = await Promise.all([
+      issueTicket(room.roomId, room.token, "192.0.2.26"),
+      issueTicket(room.roomId, black.token, "192.0.2.27")
+    ]);
+    const whiteTicket = await whiteTicketResponse.json();
+    const blackTicket = await blackTicketResponse.json();
+
     const whiteResponse = await request(
-      `/api/rooms/${room.roomId}/ws?token=${encodeURIComponent(room.token)}`,
+      `/api/rooms/${room.roomId}/ws?ticket=${encodeURIComponent(whiteTicket.ticket)}`,
       { headers: { upgrade: "websocket" } }
     );
     const blackResponse = await request(
-      `/api/rooms/${room.roomId}/ws?token=${encodeURIComponent(black.token)}`,
+      `/api/rooms/${room.roomId}/ws?ticket=${encodeURIComponent(blackTicket.ticket)}`,
       { headers: { upgrade: "websocket" } }
     );
     expect(whiteResponse.status).toBe(101);
