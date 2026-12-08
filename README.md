@@ -33,7 +33,7 @@ npm run build
 ```
 
 ## Prototype limits
-This remains an early prototype, not production-ready. The new security changes require CI verification and real two-device testing. Deterministic ticket-expiry, room-code collision and alarm-cleanup tests remain to be added. Dependency lockfile and deterministic `npm ci` installation remain outstanding. Clocks, draw offers, resignation, matchmaking, ratings, chat, AI opponents and profiles are not complete. Do not use this for valuable or competitive games.
+This remains an early prototype, not production-ready. The security branch has automated tests for ticket expiry, room-code collision, alarm cleanup and simultaneous room joins. CI results must be checked for the latest commit, and real two-device/reconnect testing is still outstanding. Dependency lockfile and deterministic `npm ci` installation remain outstanding. Clocks, draw offers, resignation, matchmaking, ratings, chat, AI opponents and profiles are not complete. Do not use this for valuable or competitive games.
 
 ## Guardrails
 - ₹0 budget; do not enable paid services or incur paid usage.
@@ -43,4 +43,4 @@ This remains an early prototype, not production-ready. The new security changes 
 - Original design and assets only.
 
 ## Verification status
-Security hardening is being developed on the separate `security/harden-multiplayer-auth-rate-limits` branch. It is not deployed. Do not treat the changes as verified until the branch's CI test and build run passes, followed by manual two-device and reconnect testing. Cloudflare billing status remains unverified because the connected account does not grant Billing Read permission.
+Security hardening is being developed on the separate `security/harden-multiplayer-auth-rate-limits` branch. It is not deployed. The branch's latest CI test and build result must be checked before treating its newest changes as verified. Manual two-device and reconnect testing is still required. Cloudflare billing status remains unverified because the connected account does not grant Billing Read permission.
