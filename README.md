@@ -1,33 +1,42 @@
 # Toolwise Chess
 
-**Play. Learn. Improve.** An original, mobile-first chess project built in a repository separate from Toolwise Daily.
+**Play. Learn. Improve.** An original, mobile-first chess project built separately from Toolwise Daily.
 
-## Current status
-- Local chessboard with legal moves, promotion, undo, restart, board flip, move history and captured pieces.
-- Initial Cloudflare Worker + Durable Object private-room backend scaffold.
-- Chess rules unit tests and a GitHub Actions test/build workflow.
-- Multiplayer interface is not yet connected to the frontend.
-- No deployment or public launch has taken place.
+## Current prototype
+- Local chess with legal moves, promotion, undo, restart, board flip, move history and captured pieces.
+- Private room creation and joining UI connected to the Worker API.
+- WebSocket client sends moves to the server; server validates legal moves and broadcasts authoritative FEN.
+- Durable Object persists the current FEN and guest player tokens.
+- Chess rules unit tests and GitHub Actions test/build workflow.
 
-## MVP 0.1 scope
-Two human players, private room code, guest names, server-side legal move validation, WebSocket move sync, persisted game state and reconnect support. Public matchmaking, ratings, chat, AI opponents, payments and ads are out of scope for this first milestone.
-
-## Guardrails
-- ₹0 budget; do not enable paid services or incur paid usage.
-- Never deploy or launch without separate approval.
-- Preserve the existing Toolwise Daily repository and all 50 tools.
-- No betting, wagers or gambling mechanics.
-- Use original design and assets.
-
-## Local development
+## Run locally (two terminals)
+Terminal 1 — Worker:
 ```sh
 npm install
+npm run worker:dev
+```
+
+Terminal 2 — frontend:
+```sh
 npm run dev
+```
+Open the Vite local address shown in the terminal. The Vite proxy forwards `/api` and WebSocket requests to the Worker at port 8787.
+
+Run checks:
+```sh
 npm test
 npm run build
 ```
 
-To run the Worker locally, use `npm run worker:dev` after installing dependencies and reviewing the Wrangler configuration.
+## MVP 0.1 limits
+This is an early prototype, not production-ready. Reconnection, clocks, draw offers, resign UI, matchmaking, ratings, chat, AI opponents, profiles and full security hardening are not complete. Room codes are eight characters and guest tokens are prototype credentials. Do not use this for valuable or competitive games.
+
+## Guardrails
+- ₹0 budget; do not enable paid services or incur paid usage.
+- No deployment or public launch without separate approval.
+- Preserve the existing Toolwise Daily repository and all 50 tools.
+- No betting, wagers or gambling mechanics.
+- Original design and assets only.
 
 ## Verification status
-The code has been committed, but tests and build have not yet been executed in this environment. The GitHub Actions workflow is intended to run them on pushes and pull requests. Treat this as an early development scaffold, not production-ready software.
+Files are committed, but the current environment has not executed npm install, tests, browser checks or a live two-device multiplayer session. Do not treat this prototype as verified until those checks pass. GitHub Actions status should be checked in the repository's Actions tab.
