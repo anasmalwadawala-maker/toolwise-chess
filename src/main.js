@@ -97,7 +97,8 @@ function connectSocket() {
     try { message = JSON.parse(event.data); } catch { return; }
     if (message.fen) {
       try {
-        game.load(message.fen);
+        if (typeof message.pgn === "string" && message.pgn.trim()) game.loadPgn(message.pgn);
+        else game.load(message.fen);
         busy = false; selected = null; legal = [];
         render();
         if (message.type === "state") say("Reconnected. Game state is up to date.");
