@@ -33,7 +33,7 @@ describe("chess rules", () => {
     const game = new Chess();
     ["e4", "a6", "e5", "d5", "exd6"].forEach(move => game.move(move));
     expect(game.get("d6")).toEqual({ type: "p", color: "w" });
-    expect(game.get("d5")).toBeNull();
+    expect(game.get("d5")).toBeUndefined();
   });
 
   it("detects stalemate", () => {
