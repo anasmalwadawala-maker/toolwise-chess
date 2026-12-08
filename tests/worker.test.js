@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { exports } from "cloudflare:workers";
 
 const worker = exports.default;
@@ -126,6 +126,42 @@ describe("Toolwise Chess Worker API", () => {
       { headers: { upgrade: "websocket" } }
     );
     expect(replay.status).toBe(401);
+  });
+
+  it("rejects a connection ticket after its 60-second lifetime", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const { body: room } = await createRoom("White", "192.0.2.41");
+      const ticketResponse = await issueTicket(room.roomId, room.token, "192.0.2.42");
+      expect(ticketResponse.status).toBe(200);
+      const { ticket } = await ticketResponse.json();
+
+      vi.setSystemTime(Date.now() + 60_001);
+      const expired = await request(
+        `/api/rooms/${room.roomId}/ws?ticket=${encodeURIComponent(ticket)}`,
+        { headers: { upgrade: "websocket" } }
+      );
+      expect(expired.status).toBe(401);
+      expect(await expired.json()).toMatchObject({
+        error: "Invalid or expired connection ticket"
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("rejects a player session after its 24-hour lifetime", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const { body: room } = await createRoom("White", "192.0.2.43");
+      vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000 + 1);
+
+      const ticketResponse = await issueTicket(room.roomId, room.token, "192.0.2.44");
+      expect(ticketResponse.status).toBe(401);
+      expect(await ticketResponse.json()).toMatchObject({ error: "Unauthorized" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("limits room creation attempts from a single IP", async () => {
