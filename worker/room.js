@@ -18,7 +18,7 @@ export class GameRoom extends DurableObject {
     const url=new URL(request.url);
     if(url.pathname==="/create" && request.method==="POST") {
       let body; try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
-      if(typeof body.name!=="string"||!body.name.trim()||body.name.trim().length>20)return json({error:"Invalid name"},400);
+      if(!body || typeof body!=="object" || Array.isArray(body) || typeof body.name!=="string"||!body.name.trim()||body.name.trim().length>20)return json({error:"Invalid name"},400);
       if(this.players.size)return json({error:"Room already initialized"},409);
       const token=crypto.randomUUID();
       this.players.set(token,{name:body.name.trim(),color:"w"});
@@ -55,6 +55,7 @@ export class GameRoom extends DurableObject {
   async onMessage(token,raw) {
     if(typeof raw!=="string"||raw.length>2048)return;
     let message;try{message=JSON.parse(raw);}catch{return;}
+    if(!message || typeof message!=="object" || Array.isArray(message))return;
     const player=this.players.get(token);if(!player)return;
     if(message.type==="move") {
       if(this.game.isGameOver())return this.send(token,{type:"error",message:"The game is already over."});
@@ -67,7 +68,7 @@ export class GameRoom extends DurableObject {
         this.broadcast({type:"move",move:{from:move.from,to:move.to,san:move.san},fen:this.game.fen(),status:this.game.isCheckmate()?"checkmate":this.game.isDraw()?"draw":"playing"});
       } catch { this.send(token,{type:"error",message:"Illegal move"}); }
     } else if(message.type==="resign") {
-      this.broadcast({type:"result",result:player.color==="w"?"black_wins":"white_wins",reason:"resignation"});
+      this.send(token,{type:"error",message:"Resignation is not enabled in this prototype yet."});
     }
   }
   async save(){await this.ctx.storage.put("state",{fen:this.game.fen(),players:[...this.players]});}
