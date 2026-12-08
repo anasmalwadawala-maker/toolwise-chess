@@ -27,8 +27,10 @@ export class GameRoom extends DurableObject {
     }
     if(url.pathname==="/join" && request.method==="POST") {
       let body; try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
-      if(typeof body.name!=="string"||!body.name.trim()||body.name.trim().length>20)return json({error:"Invalid name"},400);
+      if(!body || typeof body!=="object" || Array.isArray(body) || typeof body.name!=="string"||!body.name.trim()||body.name.trim().length>20)return json({error:"Invalid name"},400);
+      if(this.players.size===0)return json({error:"Room not found"},404);
       if(this.players.size>=2)return json({error:"Room is full"},409);
+      if(![...this.players.values()].some(player=>player.color==="w"))return json({error:"Room is unavailable"},409);
       const token=crypto.randomUUID();
       this.players.set(token,{name:body.name.trim(),color:"b"});
       await this.save();
