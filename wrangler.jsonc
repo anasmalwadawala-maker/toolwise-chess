@@ -3,7 +3,13 @@
  "name":"toolwise-chess",
  "main":"worker/index.js",
  "compatibility_date":"2026-12-08",
- "durable_objects":{"bindings":[{"name":"GAME_ROOMS","class_name":"GameRoom"}]},
- "migrations":[{"tag":"v1","new_sqlite_classes":["GameRoom"]}],
+ "durable_objects":{"bindings":[
+  {"name":"GAME_ROOMS","class_name":"GameRoom"},
+  {"name":"RATE_LIMITER","class_name":"RateLimiter"}
+ ]},
+ "migrations":[
+  {"tag":"v1","new_sqlite_classes":["GameRoom"]},
+  {"tag":"v2","new_sqlite_classes":["RateLimiter"]}
+ ],
  "vars":{"ALLOWED_ORIGINS":"http://localhost:5173,http://127.0.0.1:5173"}
 }
