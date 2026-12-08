@@ -166,7 +166,7 @@ async function createRoom() {
 async function joinRoom() {
   if (online) return;
   const code = $("code").value.trim().toUpperCase();
-  if (!/^[A-Z0-9]{12}$/.test(code)) { say("Enter a valid 8-character room code."); return; }
+  if (!/^[A-Z0-9]{12}$/.test(code)) { say("Enter a valid 12-character room code."); return; }
   say("Joining room…"); $("join").disabled=true;
   try {
     const data = await roomRequest(`/api/rooms/${code}`,{name:$("name").value.trim()||"Guest"});
@@ -196,7 +196,7 @@ window.addEventListener("pagehide",()=>{cancelReconnect();});
 render();
 try {
   const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY) || "null");
-  if (saved && /^[A-Z0-9]{8}$/.test(saved.roomId) && typeof saved.roomToken==="string" && ["w","b"].includes(saved.playerColor)) {
+  if (saved && /^[A-Z0-9]{12}$/.test(saved.roomId) && typeof saved.roomToken==="string" && ["w","b"].includes(saved.playerColor)) {
     roomId=saved.roomId; roomToken=saved.roomToken; playerColor=saved.playerColor;
     online=true; busy=true; $("room-label").textContent="Room code: "+roomId; $("code").value=roomId;
     say("Restoring your private room…"); $("hint").textContent="Restoring the saved room connection.";
