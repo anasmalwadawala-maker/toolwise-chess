@@ -238,6 +238,44 @@ describe("Toolwise Chess Worker API", () => {
     expect(blocked.response.headers.get("retry-after")).toBeTruthy();
   });
 
+  it("enforces the per-IP room-join rate limit", async () => {
+    const { body: room } = await createRoom("White", "198.51.100.81");
+    const ip = "198.51.100.82";
+    const join = () => request(`/api/rooms/${room.roomId}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "CF-Connecting-IP": ip },
+      body: JSON.stringify({ name: "Visitor" })
+    });
+    const responses = await Promise.all(Array.from({ length: 31 }, join));
+    expect(responses.slice(0, 30).every(response => response.status !== 429)).toBe(true);
+    expect(responses[30].status).toBe(429);
+    expect(responses[30].headers.get("retry-after")).toBeTruthy();
+  });
+
+  it("enforces the per-IP ticket-issuance rate limit", async () => {
+    const { body: room } = await createRoom("White", "198.51.100.83");
+    const ip = "198.51.100.84";
+    const responses = await Promise.all(
+      Array.from({ length: 61 }, () => issueTicket(room.roomId, room.token, ip))
+    );
+    expect(responses.slice(0, 60).every(response => response.status !== 429)).toBe(true);
+    expect(responses[60].status).toBe(429);
+    expect(responses[60].headers.get("retry-after")).toBeTruthy();
+  });
+
+  it("enforces the per-IP WebSocket-upgrade rate limit", async () => {
+    const { body: room } = await createRoom("White", "198.51.100.85");
+    const ip = "198.51.100.86";
+    const connect = () => request(
+      `/api/rooms/${room.roomId}/ws?ticket=invalid-ticket`,
+      { headers: { upgrade: "websocket", "CF-Connecting-IP": ip } }
+    );
+    const responses = await Promise.all(Array.from({ length: 61 }, connect));
+    expect(responses.slice(0, 60).every(response => response.status !== 429)).toBe(true);
+    expect(responses[60].status).toBe(429);
+    expect(responses[60].headers.get("retry-after")).toBeTruthy();
+  });
+
   it("accepts authenticated WebSockets and enforces turn order before broadcasting legal moves", async () => {
     const { body: room } = await createRoom("White", "192.0.2.16");
     const joinedResponse = await request(`/api/rooms/${room.roomId}`, {
