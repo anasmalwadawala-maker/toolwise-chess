@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { exports } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
+import { runDurableObjectAlarm } from "cloudflare:test";
 
 const worker = exports.default;
 
@@ -159,6 +160,28 @@ describe("Toolwise Chess Worker API", () => {
       const ticketResponse = await issueTicket(room.roomId, room.token, "192.0.2.44");
       expect(ticketResponse.status).toBe(401);
       expect(await ticketResponse.json()).toMatchObject({ error: "Unauthorized" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("expires abandoned rooms when the Durable Object alarm runs", async () => {
+    const { body: room } = await createRoom("Temporary", "192.0.2.45");
+    const id = env.GAME_ROOMS.idFromName(room.roomId);
+    const stub = env.GAME_ROOMS.get(id);
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000 + 1);
+      await expect(runDurableObjectAlarm(stub)).resolves.toBe(true);
+
+      const rejoin = await request(`/api/rooms/${room.roomId}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: "Visitor" })
+      });
+      expect(rejoin.status).toBe(404);
+      expect(await rejoin.json()).toMatchObject({ error: "Room not found" });
     } finally {
       vi.useRealTimers();
     }
