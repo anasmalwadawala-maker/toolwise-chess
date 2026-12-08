@@ -14,6 +14,8 @@ Run `npm run worker:dev` in one terminal and `npm run dev` in another. Open the 
 - Create a room; verify an eight-character code and White assignment.
 - Join from a second browser/device; verify Black assignment.
 - Reject a third player and invalid room codes.
+- A join request for a never-created room must return 404 and must not create an orphan room.
+- Reject null, array, malformed JSON and missing-name request bodies for both room creation and joining.
 - Move from White; both clients should show the same board after server confirmation.
 - Try an out-of-turn move, malformed JSON, invalid coordinates and illegal move; server must reject them.
 - Disconnect one client, wait for automatic retry, then confirm it receives the latest authoritative FEN.
@@ -24,12 +26,12 @@ Run `npm run worker:dev` in one terminal and `npm run dev` in another. Open the 
 
 ## Security before public beta
 - Restrict allowed origins to the deployed frontend domain.
-- Add per-IP and per-room rate limiting.
-- Add room/player token expiry and secure token lifecycle.
+- Add per-IP and per-room rate limiting (not implemented yet).
+- Add room/player token expiry and secure token lifecycle (not implemented yet).
 - Ensure all actions are authorized server-side.
 - Add message size, schema and move validation tests.
 - Do not expose room tokens in logs or analytics.
-- Review room-code collision handling and abandoned-room cleanup.
+- Review room-code collision handling and abandoned-room cleanup; add an explicit collision retry and expiry policy.
 
 ## Release gates
 - Automated tests and production build pass.
