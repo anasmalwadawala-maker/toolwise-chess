@@ -247,9 +247,9 @@ describe("Toolwise Chess Worker API", () => {
       body: JSON.stringify({ name: "Visitor" })
     });
     const responses = await Promise.all(Array.from({ length: 31 }, join));
-    expect(responses.slice(0, 30).every(response => response.status !== 429)).toBe(true);
-    expect(responses[30].status).toBe(429);
-    expect(responses[30].headers.get("retry-after")).toBeTruthy();
+    expect(responses.filter(response => response.status === 429)).toHaveLength(1);
+    expect(responses.filter(response => response.status !== 429)).toHaveLength(30);
+    expect(responses.find(response => response.status === 429).headers.get("retry-after")).toBeTruthy();
   });
 
   it("enforces the per-IP ticket-issuance rate limit", async () => {
@@ -258,9 +258,9 @@ describe("Toolwise Chess Worker API", () => {
     const responses = await Promise.all(
       Array.from({ length: 61 }, () => issueTicket(room.roomId, room.token, ip))
     );
-    expect(responses.slice(0, 60).every(response => response.status !== 429)).toBe(true);
-    expect(responses[60].status).toBe(429);
-    expect(responses[60].headers.get("retry-after")).toBeTruthy();
+    expect(responses.filter(response => response.status === 429)).toHaveLength(1);
+    expect(responses.filter(response => response.status !== 429)).toHaveLength(60);
+    expect(responses.find(response => response.status === 429).headers.get("retry-after")).toBeTruthy();
   });
 
   it("enforces the per-IP WebSocket-upgrade rate limit", async () => {
