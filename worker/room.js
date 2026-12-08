@@ -1,1 +1,76 @@
-import { DurableObject } from "cloudflare:workers";import { Chess } from "chess.js";const json=(d,s=200)=>new Response(JSON.stringify(d),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});export class GameRoom extends DurableObject{constructor(ctx,env){super(ctx,env);this.ctx=ctx;this.game=new Chess();this.players=new Map();this.sockets=new Map();this.ctx.blockConcurrencyWhile(async()=>{const s=await this.ctx.storage.get("state");if(s){this.game.load(s.fen);this.players=new Map(s.players)}})}async fetch(req){const u=new URL(req.url);if(u.pathname==="/create"&&req.method==="POST"){let b;try{b=await req.json()}catch{return json({error:"Invalid JSON"},400)}if(typeof b.name!=="string"||!b.name.trim()||b.name.length>20)return json({error:"Invalid name"},400);if(this.players.size)return json({error:"Room already initialized"},409);const token=crypto.randomUUID();this.players.set(token,{name:b.name.trim(),color:"w"});await this.save();return json({token,color:"w",fen:this.game.fen()})}if(u.pathname==="/join"&&req.method==="POST"){let b;try{b=await req.json()}catch{return json({error:"Invalid JSON"},400)}if(typeof b.name!=="string"||!b.name.trim()||b.name.length>20)return json({error:"Invalid name"},400);if(this.players.size>=2)return json({error:"Room is full"},409);const token=crypto.randomUUID();this.players.set(token,{name:b.name.trim(),color:"b"});await this.save();this.broadcast({type:"joined",fen:this.game.fen()});return json({token,color:"b",fen:this.game.fen()})}if(u.pathname==="/ws"){if(req.headers.get("Upgrade")!=="websocket")return json({error:"WebSocket upgrade required"},426);const token=u.searchParams.get("token");if(!this.players.has(token))return json({error:"Unauthorized"},401);const pair=new WebSocketPair(),client=pair[0],server=pair[1];server.accept();this.sockets.set(token,server);server.addEventListener("message",e=>this.onMessage(token,e.data));server.addEventListener("close",()=>this.sockets.delete(token));server.send(JSON.stringify({type:"state",fen:this.game.fen()}));return new Response(null,{status:101,webSocket:client})}return json({error:"Not found"},404)}async onMessage(token,raw){if(typeof raw!=="string"||raw.length>2048)return;let m;try{m=JSON.parse(raw)}catch{return}const p=this.players.get(token);if(!p)return;if(m.type==="move"){if(this.game.turn()!==p.color)return this.send(token,{type:"error",message:"Not your turn"});try{const move=this.game.move({from:m.from,to:m.to,promotion:["q","r","b","n"].includes(m.promotion)?m.promotion:"q"});await this.save();this.broadcast({type:"move",move:{from:move.from,to:move.to,san:move.san},fen:this.game.fen(),status:this.game.isCheckmate()?"checkmate":this.game.isDraw()?"draw":"playing"})}catch{this.send(token,{type:"error",message:"Illegal move"})}}else if(m.type==="resign")this.broadcast({type:"result",result:p.color==="w"?"black_wins":"white_wins",reason:"resignation"})}async save(){await this.ctx.storage.put("state",{fen:this.game.fen(),players:[...this.players]})}send(t,m){const s=this.sockets.get(t);if(s&&s.readyState===1)s.send(JSON.stringify(m))}broadcast(m){for(const s of this.sockets.values())if(s.readyState===1)s.send(JSON.stringify(m))}}
+import { DurableObject } from "cloudflare:workers";
+import { Chess } from "chess.js";
+
+const json=(data,status=200)=>new Response(JSON.stringify(data),{
+  status,headers:{"content-type":"application/json","cache-control":"no-store"}
+});
+
+export class GameRoom extends DurableObject {
+  constructor(ctx,env) {
+    super(ctx,env);
+    this.ctx=ctx; this.game=new Chess(); this.players=new Map(); this.sockets=new Map();
+    this.ctx.blockConcurrencyWhile(async()=>{
+      const saved=await this.ctx.storage.get("state");
+      if(saved){this.game.load(saved.fen);this.players=new Map(saved.players||[]);}
+    });
+  }
+  async fetch(request) {
+    const url=new URL(request.url);
+    if(url.pathname==="/create" && request.method==="POST") {
+      let body; try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
+      if(typeof body.name!=="string"||!body.name.trim()||body.name.trim().length>20)return json({error:"Invalid name"},400);
+      if(this.players.size)return json({error:"Room already initialized"},409);
+      const token=crypto.randomUUID();
+      this.players.set(token,{name:body.name.trim(),color:"w"});
+      await this.save();
+      return json({token,color:"w",fen:this.game.fen()});
+    }
+    if(url.pathname==="/join" && request.method==="POST") {
+      let body; try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
+      if(typeof body.name!=="string"||!body.name.trim()||body.name.trim().length>20)return json({error:"Invalid name"},400);
+      if(this.players.size>=2)return json({error:"Room is full"},409);
+      const token=crypto.randomUUID();
+      this.players.set(token,{name:body.name.trim(),color:"b"});
+      await this.save();
+      this.broadcast({type:"joined",fen:this.game.fen()});
+      return json({token,color:"b",fen:this.game.fen()});
+    }
+    if(url.pathname==="/ws") {
+      if(request.headers.get("Upgrade")!=="websocket")return json({error:"WebSocket upgrade required"},426);
+      const token=url.searchParams.get("token");
+      if(!token||!this.players.has(token))return json({error:"Unauthorized"},401);
+      const pair=new WebSocketPair(),client=pair[0],server=pair[1];
+      server.accept();
+      const previous=this.sockets.get(token);
+      if(previous && previous.readyState===1)previous.close(4001,"Reconnected on another connection");
+      this.sockets.set(token,server);
+      server.addEventListener("message",event=>this.onMessage(token,event.data));
+      server.addEventListener("close",()=>{if(this.sockets.get(token)===server)this.sockets.delete(token);});
+      server.addEventListener("error",()=>{if(this.sockets.get(token)===server)this.sockets.delete(token);});
+      server.send(JSON.stringify({type:"state",fen:this.game.fen()}));
+      return new Response(null,{status:101,webSocket:client});
+    }
+    return json({error:"Not found"},404);
+  }
+  async onMessage(token,raw) {
+    if(typeof raw!=="string"||raw.length>2048)return;
+    let message;try{message=JSON.parse(raw);}catch{return;}
+    const player=this.players.get(token);if(!player)return;
+    if(message.type==="move") {
+      if(this.game.isGameOver())return this.send(token,{type:"error",message:"The game is already over."});
+      if(this.game.turn()!==player.color)return this.send(token,{type:"error",message:"Not your turn"});
+      if(typeof message.from!=="string"||typeof message.to!=="string"||!/^[a-h][1-8]$/.test(message.from)||!/^[a-h][1-8]$/.test(message.to))return this.send(token,{type:"error",message:"Invalid move coordinates"});
+      try {
+        const promotion=["q","r","b","n"].includes(message.promotion)?message.promotion:"q";
+        const move=this.game.move({from:message.from,to:message.to,promotion});
+        await this.save();
+        this.broadcast({type:"move",move:{from:move.from,to:move.to,san:move.san},fen:this.game.fen(),status:this.game.isCheckmate()?"checkmate":this.game.isDraw()?"draw":"playing"});
+      } catch { this.send(token,{type:"error",message:"Illegal move"}); }
+    } else if(message.type==="resign") {
+      this.broadcast({type:"result",result:player.color==="w"?"black_wins":"white_wins",reason:"resignation"});
+    }
+  }
+  async save(){await this.ctx.storage.put("state",{fen:this.game.fen(),players:[...this.players]});}
+  send(token,message){const socket=this.sockets.get(token);if(socket&&socket.readyState===1)socket.send(JSON.stringify(message));}
+  broadcast(message){for(const socket of this.sockets.values())if(socket.readyState===1)socket.send(JSON.stringify(message));}
+}
