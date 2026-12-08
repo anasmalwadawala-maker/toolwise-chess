@@ -187,6 +187,27 @@ describe("Toolwise Chess Worker API", () => {
     }
   });
 
+  it("retries a room-code collision and allocates a different code", async () => {
+    const first = await createRoom("First player", "192.0.2.51");
+    expect(first.response.status).toBe(200);
+
+    const randomUUID = vi.spyOn(crypto, "randomUUID")
+      .mockReturnValueOnce(first.body.roomId.toLowerCase().replace(
+        /^(.{8})(.{4})$/,
+        "$1-$2-0000-0000-000000000000"
+      ))
+      .mockReturnValueOnce("abcdef12-3456-7890-abcd-ef1234567890");
+    try {
+      const second = await createRoom("Second room", "192.0.2.52");
+      expect(second.response.status).toBe(200);
+      expect(second.body.roomId).toBe("ABCDEF123456");
+      expect(second.body.roomId).not.toBe(first.body.roomId);
+      expect(randomUUID).toHaveBeenCalledTimes(2);
+    } finally {
+      randomUUID.mockRestore();
+    }
+  });
+
   it("limits room creation attempts from a single IP", async () => {
     const ip = "198.51.100.77";
     for (let i = 0; i < 10; i++) {
