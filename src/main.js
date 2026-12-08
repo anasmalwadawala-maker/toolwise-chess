@@ -7,7 +7,7 @@ const files = "abcdefgh";
 const SESSION_KEY = "toolwise-chess-room-v1";
 let selected = null, legal = [], flipped = false, online = false;
 let roomSocket = null, roomToken = null, roomId = null, playerColor = "w";
-let busy = false, reconnectTimer = null, reconnectDelay = 1000, manualLeave = false;
+let busy = false, reconnectTimer = null, reconnectDelay = 1000, manualLeave = false, connecting = false;
 
 const glyph = { wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟︎" };
 app.innerHTML = `<main class="shell"><header class="top"><div><div class="brand">TOOLWISE <span>CHESS</span></div><div class="tag">PLAY. LEARN. IMPROVE.</div></div><div class="tag">MVP 0.1 · Prototype</div></header><div class="layout"><section class="panel"><p class="status" id="status">White to move</p><div class="board" id="board"></div><div class="controls"><button class="secondary" id="undo" disabled>Undo</button><button class="secondary" id="flip">Flip board</button><button id="restart">New game</button></div><p class="muted" id="hint">Select a piece, then a highlighted square.</p></section><aside class="panel"><h2>Play chess</h2><p class="muted">Practice locally or create a private online room.</p><div class="section"><label class="muted" for="name">Display name</label><input class="field" id="name" maxlength="20" placeholder="Guest" value="Guest"/><div class="roomrow"><button id="create">Create room</button></div><p class="muted">Or join a friend's room</p><div class="roomrow"><input class="field" id="code" maxlength="8" placeholder="8-character room code"/><button class="secondary" id="join">Join</button></div><p class="muted" id="room-status" role="status">Online rooms require the local Worker to be running.</p><div id="room-info" class="hidden"><strong id="room-label"></strong><button class="secondary" id="copy">Copy code</button><button class="secondary" id="leave">Leave room</button></div></div><div class="section"><h3>Move history</h3><div class="moves muted" id="moves">No moves yet.</div></div><div class="section"><h3>Captured pieces</h3><p class="muted" id="captured">None</p></div></aside></div><footer class="tag section">Private prototype · Not deployed · No payments or wagers</footer></main>`;
@@ -80,39 +80,64 @@ function scheduleReconnect() {
     connectSocket();
   }, wait);
 }
-function connectSocket() {
-  if (!online || !roomToken || !roomId) return;
+async function connectSocket() {
+  if (!online || !roomToken || !roomId || connecting) return;
   cancelReconnect();
-  const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-  const url = `${scheme}//${location.host}/api/rooms/${roomId}/ws?token=${encodeURIComponent(roomToken)}`;
-  const socket = new WebSocket(url);
-  roomSocket = socket;
-  socket.onopen = () => {
-    reconnectDelay = 1000;
-    say("Connected. Room state is syncing…");
-  };
-  socket.onmessage = event => {
-    if (socket !== roomSocket) return;
-    let message;
-    try { message = JSON.parse(event.data); } catch { return; }
-    if (message.fen) {
-      try {
-        if (typeof message.pgn === "string" && message.pgn.trim()) game.loadPgn(message.pgn);
-        else game.load(message.fen);
-        busy = false; selected = null; legal = [];
-        render();
-        if (message.type === "state") say("Reconnected. Game state is up to date.");
-      } catch { say("Received an invalid game state. Please leave this room."); }
+  connecting = true;
+  const activeRoomId = roomId;
+  const activeToken = roomToken;
+  try {
+    const ticketResponse = await fetch(`/api/rooms/${activeRoomId}/ticket`, {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${activeToken}` }
+    });
+    const ticketData = await ticketResponse.json().catch(() => ({}));
+    if (!ticketResponse.ok) {
+      if (ticketResponse.status === 401) {
+        online = false; roomToken = null; roomId = null; busy = false;
+        clearSession(); render();
+        say("Your room session expired. Create or join a room again.");
+        return;
+      }
+      throw new Error(ticketData.error || "Could not create a secure connection.");
     }
-    if (message.type === "error") { busy=false; say(message.message || "Move rejected."); render(); }
-    if (message.type === "result") say("Game result: " + message.result);
-  };
-  socket.onerror = () => say("Connection problem. Trying to reconnect…");
-  socket.onclose = () => {
-    if (socket !== roomSocket) return;
-    roomSocket = null;
-    if (online && !manualLeave) scheduleReconnect();
-  };
+    if (!online || roomId !== activeRoomId || roomToken !== activeToken) return;
+    const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+    const url = `${scheme}//${location.host}/api/rooms/${activeRoomId}/ws?ticket=${encodeURIComponent(ticketData.ticket)}`;
+    const socket = new WebSocket(url);
+    roomSocket = socket;
+    socket.onopen = () => {
+      reconnectDelay = 1000;
+      say("Connected. Room state is syncing…");
+    };
+    socket.onmessage = event => {
+      if (socket !== roomSocket) return;
+      let message;
+      try { message = JSON.parse(event.data); } catch { return; }
+      if (message.fen) {
+        try {
+          if (typeof message.pgn === "string" && message.pgn.trim()) game.loadPgn(message.pgn);
+          else game.load(message.fen);
+          busy = false; selected = null; legal = [];
+          render();
+          if (message.type === "state") say("Reconnected. Game state is up to date.");
+        } catch { say("Received an invalid game state. Please leave this room."); }
+      }
+      if (message.type === "error") { busy=false; say(message.message || "Move rejected."); render(); }
+      if (message.type === "result") say("Game result: " + message.result);
+    };
+    socket.onerror = () => say("Connection problem. Trying to reconnect…");
+    socket.onclose = () => {
+      if (socket !== roomSocket) return;
+      roomSocket = null;
+      if (online && !manualLeave) scheduleReconnect();
+    };
+  } catch (error) {
+    say(error.message || "Connection problem. Retrying…");
+    scheduleReconnect();
+  } finally {
+    connecting = false;
+  }
 }
 async function roomRequest(path, body) {
   const response = await fetch(path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
