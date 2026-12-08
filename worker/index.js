@@ -17,7 +17,7 @@ export default {
     if (request.method==="POST" && url.pathname==="/api/rooms") {
       let body;
       try { body=await request.json(); } catch { return json({error:"Invalid JSON"},400); }
-      if (typeof body.name!=="string" || !body.name.trim() || body.name.trim().length>20) {
+      if (!body || typeof body!=="object" || Array.isArray(body) || typeof body.name!=="string" || !body.name.trim() || body.name.trim().length>20) {
         return json({error:"Name must be 1–20 characters"},400);
       }
       const roomId=crypto.randomUUID().replaceAll("-","").slice(0,8).toUpperCase();
