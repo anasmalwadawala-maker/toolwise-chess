@@ -4,12 +4,15 @@
 
 ## Current prototype
 - Local chess with legal moves, promotion, undo, restart, board flip, move history and captured pieces.
-- Private room creation and joining through a Cloudflare Worker API.
-- WebSocket client sends moves to the server; the server validates legal moves and broadcasts authoritative FEN.
-- Durable Object persists the current FEN and player tokens.
-- Private-room reconnect support: session-only credentials are retained in the current browser tab, reconnect attempts use increasing delays, and the server sends the latest board state after reconnect or refresh.
-- WebSocket replacement is guarded so a stale connection cannot remove the newer connection from the room.
-- Chess rules unit tests and a GitHub Actions test/build workflow.
+- Private online rooms with 12-character room codes.
+- Cloudflare Worker API and SQLite-backed Durable Objects hold authoritative game state.
+- Random 256-bit player tokens expire after 24 hours.
+- WebSocket authentication uses 256-bit, single-use connection tickets that expire after 60 seconds; the long-lived player token is not placed in the WebSocket URL.
+- Per-IP rate limits cover room creation, joining, ticket issuance and WebSocket upgrades.
+- Durable Object alarms expire inactive player sessions and clear abandoned room state.
+- Server validates player identity, turn order, move coordinates, promotion and legal moves.
+- Reconnection requests a fresh one-time ticket and receives the latest authoritative game state.
+- Chess rules and Worker API tests run through GitHub Actions.
 
 ## Run locally (two terminals)
 Terminal 1 — Worker:
@@ -29,15 +32,15 @@ npm test
 npm run build
 ```
 
-## MVP 0.1 limits
-This remains an early prototype, not production-ready. Reconnection logic is implemented but has not yet been verified in a real two-device session. Clocks, draw offers, resign UI, matchmaking, ratings, chat, AI opponents, profiles and full security hardening are not complete. Room codes are eight characters and guest tokens currently have no expiry. Do not use this for valuable or competitive games.
+## Prototype limits
+This remains an early prototype, not production-ready. The new security changes require CI verification and real two-device testing. Deterministic ticket-expiry, room-code collision and alarm-cleanup tests remain to be added. Dependency lockfile and deterministic `npm ci` installation remain outstanding. Clocks, draw offers, resignation, matchmaking, ratings, chat, AI opponents and profiles are not complete. Do not use this for valuable or competitive games.
 
 ## Guardrails
 - ₹0 budget; do not enable paid services or incur paid usage.
-- No deployment or public launch without separate approval.
+- No deployment, merge or public launch without separate approval.
 - Preserve the existing Toolwise Daily repository and all 50 tools.
 - No betting, wagers or gambling mechanics.
 - Original design and assets only.
 
 ## Verification status
-The latest source changes are committed, but npm install, automated tests, production build, browser checks and a live two-device multiplayer/reconnection session have not been executed or confirmed in this work session. Do not treat the prototype as verified until those checks pass. Check the repository's Actions tab for workflow results.
+Security hardening is being developed on the separate `security/harden-multiplayer-auth-rate-limits` branch. It is not deployed. Do not treat the changes as verified until the branch's CI test and build run passes, followed by manual two-device and reconnect testing. Cloudflare billing status remains unverified because the connected account does not grant Billing Read permission.
