@@ -1,0 +1,1 @@
+{"$schema":"node_modules/wrangler/config-schema.json","name":"toolwise-chess","main":"worker/index.js","compatibility_date":"2026-12-08","durable_objects":{"bindings":[{"name":"GAME_ROOMS","class_name":"GameRoom"}]},"migrations":[{"tag":"v1","new_sqlite_classes":["GameRoom"]}]}
