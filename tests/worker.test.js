@@ -124,22 +124,31 @@ describe("Toolwise Chess Worker API", () => {
     whiteSocket.accept();
     blackSocket.accept();
 
-    const nextBlackMessage = () => new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("Timed out waiting for WebSocket message")), 2000);
-      blackSocket.addEventListener("message", event => {
+    const nextBlackMessage = expectedType => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        blackSocket.removeEventListener("message", onMessage);
+        reject(new Error(`Timed out waiting for WebSocket ${expectedType} message`));
+      }, 2000);
+      const onMessage = event => {
+        const message = JSON.parse(event.data);
+        if (message.type !== expectedType) return;
         clearTimeout(timer);
-        resolve(JSON.parse(event.data));
-      }, { once: true });
+        blackSocket.removeEventListener("message", onMessage);
+        resolve(message);
+      };
+      blackSocket.addEventListener("message", onMessage);
     });
 
-    const rejected = nextBlackMessage();
+    await expect(nextBlackMessage("state")).resolves.toMatchObject({ type: "state" });
+
+    const rejected = nextBlackMessage("error");
     blackSocket.send(JSON.stringify({ type: "move", from: "e7", to: "e5" }));
     await expect(rejected).resolves.toMatchObject({
       type: "error",
       message: "Not your turn"
     });
 
-    const whiteUpdate = nextBlackMessage();
+    const whiteUpdate = nextBlackMessage("move");
     whiteSocket.send(JSON.stringify({ type: "move", from: "e2", to: "e4" }));
     await expect(whiteUpdate).resolves.toMatchObject({
       type: "move",
