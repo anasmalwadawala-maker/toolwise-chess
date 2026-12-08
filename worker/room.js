@@ -60,11 +60,14 @@ export class GameRoom extends DurableObject {
     if(!message || typeof message!=="object" || Array.isArray(message))return;
     const player=this.players.get(token);if(!player)return;
     if(message.type==="move") {
+      const allowedKeys=["type","from","to","promotion"];
+      if(Object.keys(message).some(key=>!allowedKeys.includes(key)))return this.send(token,{type:"error",message:"Unexpected move fields"});
+      if(message.promotion!==undefined&&!["q","r","b","n"].includes(message.promotion))return this.send(token,{type:"error",message:"Invalid promotion piece"});
       if(this.game.isGameOver())return this.send(token,{type:"error",message:"The game is already over."});
       if(this.game.turn()!==player.color)return this.send(token,{type:"error",message:"Not your turn"});
       if(typeof message.from!=="string"||typeof message.to!=="string"||!/^[a-h][1-8]$/.test(message.from)||!/^[a-h][1-8]$/.test(message.to))return this.send(token,{type:"error",message:"Invalid move coordinates"});
       try {
-        const promotion=["q","r","b","n"].includes(message.promotion)?message.promotion:"q";
+        const promotion=message.promotion??"q";
         const move=this.game.move({from:message.from,to:message.to,promotion});
         await this.save();
         this.broadcast({type:"move",move:{from:move.from,to:move.to,san:move.san},fen:this.game.fen(),pgn:this.game.pgn(),status:this.game.isCheckmate()?"checkmate":this.game.isDraw()?"draw":"playing"});
