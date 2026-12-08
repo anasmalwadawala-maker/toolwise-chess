@@ -48,12 +48,12 @@ export class GameRoom extends DurableObject {
       await this.pruneExpiredPlayers();
       if(this.players.size===0)return json({error:"Room not found"},404);
       if(this.players.size>=2)return json({error:"Room is full"},409);
-      if(![...this.players.values()].some(player=>player.color==="w"))return json({error:"Room is unavailable"},409);
+      const color=[...this.players.values()].some(player=>player.color==="w")?"b":"w";
       const token=randomToken();
-      this.players.set(token,{name:body.name.trim(),color:"b",expiresAt:Date.now()+PLAYER_TTL_MS});
+      this.players.set(token,{name:body.name.trim(),color,expiresAt:Date.now()+PLAYER_TTL_MS});
       await this.save();
       this.broadcast({type:"joined",fen:this.game.fen()});
-      return json({token,color:"b",fen:this.game.fen(),expiresInSeconds:PLAYER_TTL_MS/1000});
+      return json({token,color,fen:this.game.fen(),expiresInSeconds:PLAYER_TTL_MS/1000});
     }
     if(url.pathname==="/ticket" && request.method==="POST") {
       await this.pruneExpiredPlayers();
@@ -131,7 +131,26 @@ export class GameRoom extends DurableObject {
       this.send(token,{type:"error",message:"Resignation is not enabled in this prototype yet."});
     }
   }
-  async save(){await this.ctx.storage.put("state",{fen:this.game.fen(),pgn:this.game.pgn(),players:[...this.players]});}
+  async save(){
+    if(this.players.size===0){
+      await this.ctx.storage.delete("state");
+      await this.ctx.storage.deleteAlarm();
+      return;
+    }
+    await this.ctx.storage.put("state",{fen:this.game.fen(),pgn:this.game.pgn(),players:[...this.players]});
+    const nextExpiry=Math.min(...[...this.players.values()].map(player=>player.expiresAt));
+    await this.ctx.storage.setAlarm(nextExpiry);
+  }
+  async alarm(){
+    await this.pruneExpiredPlayers();
+    if(this.players.size===0){
+      this.game.reset();
+      await this.ctx.storage.delete("state");
+    } else {
+      const nextExpiry=Math.min(...[...this.players.values()].map(player=>player.expiresAt));
+      await this.ctx.storage.setAlarm(nextExpiry);
+    }
+  }
   send(token,message){const socket=this.sockets.get(token);if(socket&&socket.readyState===1)socket.send(JSON.stringify(message));}
   broadcast(message){for(const socket of this.sockets.values())if(socket.readyState===1)socket.send(JSON.stringify(message));}
 }
