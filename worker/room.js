@@ -11,7 +11,7 @@ export class GameRoom extends DurableObject {
     this.ctx=ctx; this.game=new Chess(); this.players=new Map(); this.sockets=new Map();
     this.ctx.blockConcurrencyWhile(async()=>{
       const saved=await this.ctx.storage.get("state");
-      if(saved){this.game.load(saved.fen);this.players=new Map(saved.players||[]);}
+      if(saved){if(typeof saved.pgn==="string" && saved.pgn.trim()){this.game.loadPgn(saved.pgn);}else if(saved.fen){this.game.load(saved.fen);}this.players=new Map(saved.players||[]);}
     });
   }
   async fetch(request) {
@@ -47,7 +47,7 @@ export class GameRoom extends DurableObject {
       server.addEventListener("message",event=>this.onMessage(token,event.data));
       server.addEventListener("close",()=>{if(this.sockets.get(token)===server)this.sockets.delete(token);});
       server.addEventListener("error",()=>{if(this.sockets.get(token)===server)this.sockets.delete(token);});
-      server.send(JSON.stringify({type:"state",fen:this.game.fen()}));
+      server.send(JSON.stringify({type:"state",fen:this.game.fen(),pgn:this.game.pgn()}));
       return new Response(null,{status:101,webSocket:client});
     }
     return json({error:"Not found"},404);
@@ -65,13 +65,13 @@ export class GameRoom extends DurableObject {
         const promotion=["q","r","b","n"].includes(message.promotion)?message.promotion:"q";
         const move=this.game.move({from:message.from,to:message.to,promotion});
         await this.save();
-        this.broadcast({type:"move",move:{from:move.from,to:move.to,san:move.san},fen:this.game.fen(),status:this.game.isCheckmate()?"checkmate":this.game.isDraw()?"draw":"playing"});
+        this.broadcast({type:"move",move:{from:move.from,to:move.to,san:move.san},fen:this.game.fen(),pgn:this.game.pgn(),status:this.game.isCheckmate()?"checkmate":this.game.isDraw()?"draw":"playing"});
       } catch { this.send(token,{type:"error",message:"Illegal move"}); }
     } else if(message.type==="resign") {
       this.send(token,{type:"error",message:"Resignation is not enabled in this prototype yet."});
     }
   }
-  async save(){await this.ctx.storage.put("state",{fen:this.game.fen(),players:[...this.players]});}
+  async save(){await this.ctx.storage.put("state",{fen:this.game.fen(),pgn:this.game.pgn(),players:[...this.players]});}
   send(token,message){const socket=this.sockets.get(token);if(socket&&socket.readyState===1)socket.send(JSON.stringify(message));}
   broadcast(message){for(const socket of this.sockets.values())if(socket.readyState===1)socket.send(JSON.stringify(message));}
 }
