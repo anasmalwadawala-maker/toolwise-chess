@@ -97,6 +97,60 @@ describe("Toolwise Chess Worker API", () => {
     expect(response.status).toBe(401);
   });
 
+  it("accepts authenticated WebSockets and enforces turn order before broadcasting legal moves", async () => {
+    const { body: room } = await createRoom("White");
+    const joinedResponse = await request(`/api/rooms/${room.roomId}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Black" })
+    });
+    const black = await joinedResponse.json();
+
+    const whiteResponse = await request(
+      `/api/rooms/${room.roomId}/ws?token=${encodeURIComponent(room.token)}`,
+      { headers: { upgrade: "websocket" } }
+    );
+    const blackResponse = await request(
+      `/api/rooms/${room.roomId}/ws?token=${encodeURIComponent(black.token)}`,
+      { headers: { upgrade: "websocket" } }
+    );
+    expect(whiteResponse.status).toBe(101);
+    expect(blackResponse.status).toBe(101);
+    expect(whiteResponse.webSocket).toBeDefined();
+    expect(blackResponse.webSocket).toBeDefined();
+
+    const whiteSocket = whiteResponse.webSocket;
+    const blackSocket = blackResponse.webSocket;
+    whiteSocket.accept();
+    blackSocket.accept();
+
+    const nextBlackMessage = () => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Timed out waiting for WebSocket message")), 2000);
+      blackSocket.addEventListener("message", event => {
+        clearTimeout(timer);
+        resolve(JSON.parse(event.data));
+      }, { once: true });
+    });
+
+    const rejected = nextBlackMessage();
+    blackSocket.send(JSON.stringify({ type: "move", from: "e7", to: "e5" }));
+    await expect(rejected).resolves.toMatchObject({
+      type: "error",
+      message: "Not your turn"
+    });
+
+    const whiteUpdate = nextBlackMessage();
+    whiteSocket.send(JSON.stringify({ type: "move", from: "e2", to: "e4" }));
+    await expect(whiteUpdate).resolves.toMatchObject({
+      type: "move",
+      move: { from: "e2", to: "e4", san: "e4" },
+      fen: expect.stringContaining(" b ")
+    });
+
+    whiteSocket.close();
+    blackSocket.close();
+  });
+
   it("rejects requests from an unapproved origin", async () => {
     const response = await request("/api/rooms", {
       method: "POST",
