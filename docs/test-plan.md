@@ -32,7 +32,8 @@ Run `npm run worker:dev` in one terminal and `npm run dev` in another. Open the 
 - Ensure all actions are authorized server-side.
 - Add message size, schema and move validation tests.
 - Do not expose room tokens in logs or analytics.
-- Review room-code collision handling and abandoned-room cleanup; add an explicit collision retry and expiry policy.
+- Review room-code collision handling and abandoned-room cleanup; room creation now retries up to five times on a code collision, but collision retry still needs a deterministic test.
+- Verify the retry cap returns a clear 503 response if every generated code collides.
 
 ## Release gates
 - Automated tests and production build pass.
