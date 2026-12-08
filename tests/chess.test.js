@@ -54,4 +54,22 @@ describe("chess rules", () => {
     expect(game.isInsufficientMaterial()).toBe(true);
     expect(game.isDraw()).toBe(true);
   });
+
+  it("preserves complete move history when a game is restored from PGN", () => {
+    const game = new Chess();
+    ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6"].forEach(move => game.move(move));
+    const restored = new Chess();
+    restored.loadPgn(game.pgn());
+    expect(restored.history()).toEqual(game.history());
+    expect(restored.fen()).toBe(game.fen());
+  });
+
+  it("preserves repetition detection after PGN restoration", () => {
+    const game = new Chess();
+    ["Nf3", "Nf6", "Ng1", "Ng8", "Nf3", "Nf6", "Ng1", "Ng8"].forEach(move => game.move(move));
+    const restored = new Chess();
+    restored.loadPgn(game.pgn());
+    expect(restored.isThreefoldRepetition()).toBe(true);
+    expect(restored.isDraw()).toBe(true);
+  });
 });
