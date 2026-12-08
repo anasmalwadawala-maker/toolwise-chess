@@ -308,6 +308,38 @@ describe("Toolwise Chess Worker API", () => {
     blackSocket.close();
   });
 
+  it("replaces an existing player WebSocket when that player reconnects", async () => {
+    const { body: room } = await createRoom("White", "192.0.2.71");
+    const firstTicketResponse = await issueTicket(room.roomId, room.token, "192.0.2.72");
+    const firstTicket = await firstTicketResponse.json();
+    const first = await request(
+      `/api/rooms/${room.roomId}/ws?ticket=${encodeURIComponent(firstTicket.ticket)}`,
+      { headers: { upgrade: "websocket" } }
+    );
+    expect(first.status).toBe(101);
+    first.webSocket.accept();
+
+    const closed = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Old socket was not closed after reconnect")), 2000);
+      first.webSocket.addEventListener("close", event => {
+        clearTimeout(timer);
+        resolve(event);
+      }, { once: true });
+    });
+
+    const secondTicketResponse = await issueTicket(room.roomId, room.token, "192.0.2.73");
+    const secondTicket = await secondTicketResponse.json();
+    const second = await request(
+      `/api/rooms/${room.roomId}/ws?ticket=${encodeURIComponent(secondTicket.ticket)}`,
+      { headers: { upgrade: "websocket" } }
+    );
+    expect(second.status).toBe(101);
+    second.webSocket.accept();
+
+    await expect(closed).resolves.toMatchObject({ code: 4001 });
+    second.webSocket.close();
+  });
+
   it("rejects requests from an unapproved origin", async () => {
     const response = await request("/api/rooms", {
       method: "POST",
