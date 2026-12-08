@@ -74,6 +74,25 @@ describe("Toolwise Chess Worker API", () => {
     expect(joined.fen).toBe(room.fen);
   });
 
+  it("allows only one of two simultaneous joins into the final room seat", async () => {
+    const { body: room } = await createRoom("White", "192.0.2.61");
+    const join = name => request(`/api/rooms/${room.roomId}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name })
+    });
+
+    const responses = await Promise.all([join("Black A"), join("Black B")]);
+    const statuses = responses.map(response => response.status).sort((a,b) => a-b);
+    expect(statuses).toEqual([200, 409]);
+
+    const bodies = await Promise.all(responses.map(response => response.json()));
+    const accepted = bodies[responses.findIndex(response => response.status === 200)];
+    expect(accepted.color).toBe("b");
+    expect(bodies.filter((body, index) => responses[index].status === 409)[0])
+      .toMatchObject({ error: "Room is full" });
+  });
+
   it("rejects a third player when the room is full", async () => {
     const { body: room } = await createRoom("White", "192.0.2.13");
     await request(`/api/rooms/${room.roomId}`, {
