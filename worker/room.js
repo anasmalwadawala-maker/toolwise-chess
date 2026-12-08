@@ -45,15 +45,19 @@ export class GameRoom extends DurableObject {
     if(url.pathname==="/join" && request.method==="POST") {
       let body; try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
       if(!body || typeof body!=="object" || Array.isArray(body) || typeof body.name!=="string"||!body.name.trim()||body.name.trim().length>20)return json({error:"Invalid name"},400);
-      await this.pruneExpiredPlayers();
-      if(this.players.size===0)return json({error:"Room not found"},404);
-      if(this.players.size>=2)return json({error:"Room is full"},409);
-      const color=[...this.players.values()].some(player=>player.color==="w")?"b":"w";
-      const token=randomToken();
-      this.players.set(token,{name:body.name.trim(),color,expiresAt:Date.now()+PLAYER_TTL_MS});
-      await this.save();
-      this.broadcast({type:"joined",fen:this.game.fen()});
-      return json({token,color,fen:this.game.fen(),expiresInSeconds:PLAYER_TTL_MS/1000});
+      let result;
+      await this.ctx.blockConcurrencyWhile(async()=>{
+        await this.pruneExpiredPlayers();
+        if(this.players.size===0){result=json({error:"Room not found"},404);return;}
+        if(this.players.size>=2){result=json({error:"Room is full"},409);return;}
+        const color=[...this.players.values()].some(player=>player.color==="w")?"b":"w";
+        const token=randomToken();
+        this.players.set(token,{name:body.name.trim(),color,expiresAt:Date.now()+PLAYER_TTL_MS});
+        await this.save();
+        this.broadcast({type:"joined",fen:this.game.fen()});
+        result=json({token,color,fen:this.game.fen(),expiresInSeconds:PLAYER_TTL_MS/1000});
+      });
+      return result;
     }
     if(url.pathname==="/ticket" && request.method==="POST") {
       await this.pruneExpiredPlayers();
