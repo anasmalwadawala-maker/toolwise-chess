@@ -51,7 +51,7 @@ describe("Toolwise Chess Worker API", () => {
   it("creates a private room and returns a strong White player token", async () => {
     const { response, body } = await createRoom("White", "192.0.2.11");
     expect(response.status).toBe(200);
-    expect(body.roomId).toMatch(/^[A-Z0-9]{8}$/);
+    expect(body.roomId).toMatch(/^[A-Z0-9]{12}$/);
     expect(body.color).toBe("w");
     expect(body.token).toMatch(/^[a-f0-9]{64}$/);
     expect(body.expiresInSeconds).toBe(86400);
