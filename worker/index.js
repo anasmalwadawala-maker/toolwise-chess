@@ -20,13 +20,19 @@ export default {
       if (!body || typeof body!=="object" || Array.isArray(body) || typeof body.name!=="string" || !body.name.trim() || body.name.trim().length>20) {
         return json({error:"Name must be 1–20 characters"},400);
       }
-      const roomId=crypto.randomUUID().replaceAll("-","").slice(0,8).toUpperCase();
-      const stub=env.GAME_ROOMS.get(env.GAME_ROOMS.idFromName(roomId));
-      const response=await stub.fetch(new Request("https://room.internal/create",{
-        method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name:body.name.trim()})
-      }));
-      const result=await response.json();
-      return json({...result,roomId},response.status);
+      // A short room code can theoretically collide. Retry a few times rather
+      // than returning a confusing "room already initialized" error to the user.
+      for(let attempt=0;attempt<5;attempt++) {
+        const roomId=crypto.randomUUID().replaceAll("-","").slice(0,8).toUpperCase();
+        const stub=env.GAME_ROOMS.get(env.GAME_ROOMS.idFromName(roomId));
+        const response=await stub.fetch(new Request("https://room.internal/create",{
+          method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name:body.name.trim()})
+        }));
+        const result=await response.json();
+        if(response.status===409)continue;
+        return json({...result,roomId},response.status);
+      }
+      return json({error:"Could not allocate a unique room code. Please try again."},503);
     }
     const match=url.pathname.match(/^\/api\/rooms\/([A-Z0-9]{8})(\/ws)?$/);
     if (match) {
