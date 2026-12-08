@@ -53,7 +53,7 @@ export default {
       }
       return json({error:"Could not allocate a unique room code. Please try again."},503);
     }
-    const match=url.pathname.match(/^\/api\/rooms\/([A-Z0-9]{8})(\/ws|\/ticket)?$/);
+    const match=url.pathname.match(/^\/api\/rooms\/([A-Z0-9]{12})(\/ws|\/ticket)?$/);
     if (match) {
       const suffix=match[2]||"";
       const action=suffix==="/ws"?"websocket":suffix==="/ticket"?"ticket":"join";
