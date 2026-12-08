@@ -2,7 +2,8 @@ export { GameRoom } from "./room.js";
 const json=(d,s=200)=>new Response(JSON.stringify(d),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export default { async fetch(req,env) {
  const u=new URL(req.url),origin=req.headers.get("Origin");
- if(origin&&origin!==u.origin)return json({error:"Origin not allowed"},403);
+ const allowed=(env.ALLOWED_ORIGINS||u.origin).split(",").map(x=>x.trim());
+ if(origin&&!allowed.includes(origin))return json({error:"Origin not allowed"},403);
  if(req.method==="GET"&&u.pathname==="/health")return json({ok:true,service:"toolwise-chess",version:"0.1.0"});
  if(req.method==="POST"&&u.pathname==="/api/rooms"){
   let body;try{body=await req.json()}catch{return json({error:"Invalid JSON"},400)}
