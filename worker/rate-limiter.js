@@ -26,6 +26,12 @@ export class RateLimiter extends DurableObject {
       await txn.put("bucket",bucket);
       return {allowed:true,remaining:limit-bucket.count};
     });
+    await this.ctx.storage.setAlarm(
+      (result.allowed ? now : now) + Math.max(1, windowSeconds * 1000 - (now - (await this.ctx.storage.get("bucket")).startedAt))
+    );
     return json(result);
+  }
+  async alarm(){
+    await this.ctx.storage.delete("bucket");
   }
 }
