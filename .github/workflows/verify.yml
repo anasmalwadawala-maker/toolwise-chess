@@ -24,5 +24,12 @@ jobs:
       - run: npm install --global npm@11.6.0
       - run: npm --version
       - run: npm install
+      # Export npm's resolver-generated lockfile for review; no repository write token is used.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: generated-package-lock
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 7
       - run: npm test
       - run: npm run build
