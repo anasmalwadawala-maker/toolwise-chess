@@ -111,7 +111,7 @@ export class GameRoom extends DurableObject {
     }
   }
   findSocket(token) {
-    return this.ctx.getWebSockets().find(socket=>socket.deserializeAttachment()?.token===token);
+    return this.ctx.getWebSockets().find(socket=>socket.readyState===1&&socket.deserializeAttachment()?.token===token);
   }
   async webSocketMessage(socket,raw) {
     const attachment=socket.deserializeAttachment();
