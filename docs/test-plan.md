@@ -25,7 +25,16 @@ Run `npm run worker:dev` in one terminal and `npm run dev` in another. Open the 
 - Close a tab intentionally and confirm the other player can continue.
 - Verify resignation and clocks only after those features are implemented.
 
-## Security hardening now implemented on the feature branch
+## WebSocket Hibernation verification
+The Durable Object now uses `ctx.acceptWebSocket()`, `ctx.getWebSockets()` and serialized socket attachments rather than in-memory socket tracking and event listeners.
+- Automated reconnect test confirms a new connection supersedes the old connection for the same player.
+- Confirm in the Cloudflare runtime that the Durable Object can hibernate while sockets remain connected.
+- After hibernation/eviction, send a move and confirm `webSocketMessage` restores the player identity from the serialized attachment and broadcasts the authoritative state.
+- Reconnect after hibernation using a fresh ticket; confirm the previous connection closes and the new connection receives current FEN/PGN.
+- Verify a disconnected/closed socket is not selected as the active connection.
+- Verify a socket error does not corrupt room state or prevent the other player from continuing.
+
+## Security hardening implemented on the feature branch
 - Player credentials are random 256-bit tokens with a 24-hour expiry.
 - WebSocket connections use random 256-bit, single-use tickets with a 60-second lifetime instead of placing the long-lived player token in the WebSocket URL.
 - The server rejects missing, invalid, expired and replayed tickets.
@@ -42,14 +51,16 @@ Run `npm run worker:dev` in one terminal and `npm run dev` in another. Open the 
 - Rate limits for room creation, joining, ticket issuance and WebSocket upgrades.
 - Expired rate-limit bucket cleanup using a simulated alarm/time test.
 - Reconnection using a fresh one-time ticket; the previous socket is superseded.
+- Latest observed PR CI run (#59): 34 tests passed across 2 files; build passed; dependency audit reported 0 vulnerabilities. The run tested the PR merge ref containing branch head `4e1b7f7`.
 
 ## Remaining release gates
-- Add a tested maximum room lifetime and decide whether a player can renew their 24-hour session.
+- Decide whether to allow renewal of the 24-hour player session; current behavior is fixed expiry, with no renewal endpoint.
 - Review rate-limit thresholds with realistic usage and consider a per-room limit in addition to per-IP limits.
 - Add a dependency lockfile and switch CI to `npm ci`.
 - Restrict allowed origins to the final deployed frontend domain before deployment; do not add a production domain until separately approved.
-- Automated tests and production build must pass on the latest feature-branch commit.
-- Two-device browser test passes on Android-sized and desktop viewports, including offline/online recovery and refresh.
-- Dependency/license review completed.
-- Cloudflare free-tier quotas and billing behavior rechecked.
+- Run CI again after subsequent documentation/code commits and verify the exact branch head is included.
+- Complete real Cloudflare Durable Object hibernation/restart tests.
+- Complete two-device browser tests on Android-sized and desktop viewports, including offline/online recovery and refresh.
+- Complete dependency/license review.
+- Verify the actual Cloudflare account plan, billing settings and spending controls; published Free-plan quotas alone do not verify account configuration.
 - Separate user approval required before any deployment, merge or public launch.
