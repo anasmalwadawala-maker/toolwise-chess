@@ -19,16 +19,15 @@ export class RateLimiter extends DurableObject {
     const result=await this.ctx.storage.transaction(async txn=>{
       let bucket=await txn.get("bucket");
       if(!bucket||now-bucket.startedAt>=windowSeconds*1000)bucket={startedAt:now,count:0};
+      const expiresAt=bucket.startedAt+windowSeconds*1000;
       if(bucket.count>=limit){
-        return {allowed:false,retryAfterSeconds:Math.max(1,Math.ceil((bucket.startedAt+windowSeconds*1000-now)/1000))};
+        return {allowed:false,retryAfterSeconds:Math.max(1,Math.ceil((expiresAt-now)/1000)),expiresAt};
       }
       bucket.count+=1;
       await txn.put("bucket",bucket);
-      return {allowed:true,remaining:limit-bucket.count};
+      return {allowed:true,remaining:limit-bucket.count,expiresAt};
     });
-    await this.ctx.storage.setAlarm(
-      (result.allowed ? now : now) + Math.max(1, windowSeconds * 1000 - (now - (await this.ctx.storage.get("bucket")).startedAt))
-    );
+    await this.ctx.storage.setAlarm(result.expiresAt);
     return json(result);
   }
   async alarm(){
