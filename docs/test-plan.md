@@ -28,6 +28,7 @@ Run `npm run worker:dev` in one terminal and `npm run dev` in another. Open the 
 ## WebSocket Hibernation verification
 The Durable Object now uses `ctx.acceptWebSocket()`, `ctx.getWebSockets()` and serialized socket attachments rather than in-memory socket tracking and event listeners.
 - Automated reconnect test confirms a new connection supersedes the old connection for the same player.
+- Automated workerd eviction test confirms both authenticated WebSockets remain connected across Durable Object eviction, restore the stored game state, and continue a legal White-then-Black move sequence.
 - Confirm in the Cloudflare runtime that the Durable Object can hibernate while sockets remain connected.
 - After hibernation/eviction, send a move and confirm `webSocketMessage` restores the player identity from the serialized attachment and broadcasts the authoritative state.
 - Reconnect after hibernation using a fresh ticket; confirm the previous connection closes and the new connection receives current FEN/PGN.
@@ -51,15 +52,15 @@ The Durable Object now uses `ctx.acceptWebSocket()`, `ctx.getWebSockets()` and s
 - Rate limits for room creation, joining, ticket issuance and WebSocket upgrades.
 - Expired rate-limit bucket cleanup using a simulated alarm/time test.
 - Reconnection using a fresh one-time ticket; the previous socket is superseded.
-- Latest observed PR CI run (#59): 34 tests passed across 2 files; build passed; dependency audit reported 0 vulnerabilities. The run tested the PR merge ref containing branch head `4e1b7f7`.
+- Latest observed PR CI run (#63): 35 tests passed across 2 files; build passed; dependency audit reported 0 vulnerabilities. The run tested the PR merge ref containing branch head `9cb71e6`.
 
 ## Remaining release gates
 - Decide whether to allow renewal of the 24-hour player session; current behavior is fixed expiry, with no renewal endpoint.
 - Review rate-limit thresholds with realistic usage and consider a per-room limit in addition to per-IP limits.
 - Add a dependency lockfile and switch CI to `npm ci`.
 - Restrict allowed origins to the final deployed frontend domain before deployment; do not add a production domain until separately approved.
-- Run CI again after subsequent documentation/code commits and verify the exact branch head is included.
-- Complete real Cloudflare Durable Object hibernation/restart tests.
+- Re-run CI after any subsequent code/test commits and verify the exact branch head is included. Documentation-only commits do not change runtime behavior, but should still be checked before final review.
+- Complete deployed Cloudflare Durable Object hibernation/restart tests; local workerd eviction behavior is now covered automatically.
 - Complete two-device browser tests on Android-sized and desktop viewports, including offline/online recovery and refresh.
 - Complete dependency/license review.
 - Verify the actual Cloudflare account plan, billing settings and spending controls; published Free-plan quotas alone do not verify account configuration.
