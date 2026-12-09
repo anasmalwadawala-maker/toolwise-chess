@@ -159,7 +159,7 @@ async function createRoom() {
   try {
     const data = await roomRequest("/api/rooms",{name:$("name").value.trim()||"Guest"});
     enterRoom(data,data.roomId);
-    say("Room created. Share the 8-character code with your opponent.");
+    say("Room created. Share the 12-character code with your opponent.");
   } catch (error) { say(error.message+" — start the local Worker and try again."); }
   finally { $("create").disabled=false; }
 }
