@@ -378,6 +378,44 @@ describe("Toolwise Chess Worker API", () => {
     second.webSocket.close();
   });
 
+
+  it("serializes simultaneous room creation when generated room IDs collide", async () => {
+    const randomUUID = vi.spyOn(crypto, "randomUUID")
+      .mockReturnValueOnce("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
+      .mockReturnValueOnce("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
+      .mockReturnValueOnce("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+    try {
+      const results = await Promise.all([
+        createRoom("Creator A", "192.0.2.91"),
+        createRoom("Creator B", "192.0.2.92")
+      ]);
+      expect(results.map(item => item.response.status).sort()).toEqual([200, 200]);
+      expect(new Set(results.map(item => item.body.roomId)).size).toBe(2);
+      expect(results.map(item => item.body.roomId).sort()).toEqual(["AAAAAAAAAAAA", "BBBBBBBBBBBB"]);
+    } finally {
+      randomUUID.mockRestore();
+    }
+  });
+
+  it("cleans an idle rate-limit bucket after its window expires", async () => {
+    const ip = "198.51.100.91";
+    const limiter = env.RATE_LIMITER.get(env.RATE_LIMITER.idFromName("create:" + ip));
+    for (let i = 0; i < 10; i++) {
+      const created = await createRoom("Cleanup test", ip);
+      expect(created.response.status).toBe(200);
+    }
+    expect((await createRoom("Cleanup test", ip)).response.status).toBe(429);
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(Date.now() + 60_001);
+      await expect(runDurableObjectAlarm(limiter)).resolves.toBe(true);
+      expect((await createRoom("After cleanup", ip)).response.status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("rejects requests from an unapproved origin", async () => {
     const response = await request("/api/rooms", {
       method: "POST",
