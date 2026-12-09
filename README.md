@@ -11,6 +11,7 @@
 - Per-IP rate limits cover room creation, joining, ticket issuance and WebSocket upgrades.
 - Durable Object alarms expire inactive player sessions and clear abandoned room state.
 - Server validates player identity, turn order, move coordinates, promotion and legal moves.
+- WebSockets use the Durable Object Hibernation API, with per-socket player identity stored in serialized attachments.
 - Reconnection requests a fresh one-time ticket and receives the latest authoritative game state.
 - Chess rules and Worker API tests run through GitHub Actions.
 
@@ -33,7 +34,7 @@ npm run build
 ```
 
 ## Prototype limits
-This remains an early prototype, not production-ready. The security branch has automated tests for ticket expiry, room-code collision, alarm cleanup and simultaneous room joins. CI results must be checked for the latest commit, and real two-device/reconnect testing is still outstanding. Dependency lockfile and deterministic `npm ci` installation remain outstanding. Clocks, draw offers, resignation, matchmaking, ratings, chat, AI opponents and profiles are not complete. Do not use this for valuable or competitive games.
+This remains an early prototype, not production-ready. Automated tests cover ticket expiry and replay protection, room-code collision, alarm cleanup, simultaneous room joins and socket replacement on reconnect. The latest observed PR CI run (#59) passed 34 tests across 2 files, built successfully and reported 0 dependency vulnerabilities; it tested the PR merge ref containing branch head `4e1b7f7`. This does not replace real Cloudflare runtime or two-device testing. Dependency lockfile and deterministic `npm ci` installation remain outstanding. Clocks, draw offers, resignation, matchmaking, ratings, chat, AI opponents and profiles are not complete. Do not use this for valuable or competitive games.
 
 ## Guardrails
 - ₹0 budget; do not enable paid services or incur paid usage.
@@ -43,4 +44,4 @@ This remains an early prototype, not production-ready. The security branch has a
 - Original design and assets only.
 
 ## Verification status
-Security hardening is being developed on the separate `security/harden-multiplayer-auth-rate-limits` branch. It is not deployed. The branch's latest CI test and build result must be checked before treating its newest changes as verified. Manual two-device and reconnect testing is still required. Cloudflare billing status remains unverified because the connected account does not grant Billing Read permission.
+Security hardening is being developed on the separate `security/harden-multiplayer-auth-rate-limits` branch. It is not deployed. CI run #59 passed for the PR merge ref containing the latest branch head. Manual Cloudflare Hibernation behavior, two-device testing (Android and desktop), offline/online recovery and refresh testing remain release gates. Cloudflare Workers and SQLite-backed Durable Objects have published Free-plan allowances, but this account's actual plan, billing settings and spending controls remain unverified because the connected account does not grant Billing Read permission. No deployment or paid resources are authorized.
