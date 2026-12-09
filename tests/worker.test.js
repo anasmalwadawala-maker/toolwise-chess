@@ -148,6 +148,25 @@ describe("Toolwise Chess Worker API", () => {
     expect(replay.status).toBe(401);
   });
 
+  it("allows only one concurrent WebSocket upgrade using the same one-time ticket", async () => {
+    const { body: room } = await createRoom("White", "192.0.2.35");
+    const ticketResponse = await issueTicket(room.roomId, room.token, "192.0.2.36");
+    const { ticket } = await ticketResponse.json();
+    const path = `/api/rooms/${room.roomId}/ws?ticket=${encodeURIComponent(ticket)}`;
+
+    const responses = await Promise.all([
+      request(path, { headers: { upgrade: "websocket" } }),
+      request(path, { headers: { upgrade: "websocket" } })
+    ]);
+    expect(responses.map(response => response.status).sort()).toEqual([101, 401]);
+
+    const accepted = responses.find(response => response.status === 101);
+    const rejected = responses.find(response => response.status === 401);
+    expect(await rejected.json()).toMatchObject({ error: "Invalid or expired connection ticket" });
+    accepted.webSocket.accept();
+    accepted.webSocket.close();
+  });
+
   it("rejects a connection ticket after its 60-second lifetime", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
