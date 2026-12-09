@@ -346,6 +346,65 @@ describe("Toolwise Chess Worker API", () => {
     blackSocket.close();
   });
 
+  it("serializes two simultaneous moves from the same player so only one is accepted", async () => {
+    const { body: room } = await createRoom("White", "192.0.2.101");
+    const joinedResponse = await request(`/api/rooms/${room.roomId}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Black" })
+    });
+    const black = await joinedResponse.json();
+    const [whiteTicketResponse, blackTicketResponse] = await Promise.all([
+      issueTicket(room.roomId, room.token, "192.0.2.102"),
+      issueTicket(room.roomId, black.token, "192.0.2.103")
+    ]);
+    const [whiteTicket, blackTicket] = await Promise.all([
+      whiteTicketResponse.json(), blackTicketResponse.json()
+    ]);
+    const [whiteResponse, blackResponse] = await Promise.all([
+      request(`/api/rooms/${room.roomId}/ws?ticket=${encodeURIComponent(whiteTicket.ticket)}`, { headers: { upgrade: "websocket" } }),
+      request(`/api/rooms/${room.roomId}/ws?ticket=${encodeURIComponent(blackTicket.ticket)}`, { headers: { upgrade: "websocket" } })
+    ]);
+    expect(whiteResponse.status).toBe(101);
+    expect(blackResponse.status).toBe(101);
+    const whiteSocket = whiteResponse.webSocket;
+    const blackSocket = blackResponse.webSocket;
+    whiteSocket.accept();
+    blackSocket.accept();
+
+    const nextMessage = (socket, expectedTypes) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        socket.removeEventListener("message", onMessage);
+        reject(new Error("Timed out waiting for WebSocket message"));
+      }, 2000);
+      const onMessage = event => {
+        const message = JSON.parse(event.data);
+        if (!expectedTypes.includes(message.type)) return;
+        clearTimeout(timer);
+        socket.removeEventListener("message", onMessage);
+        resolve(message);
+      };
+      socket.addEventListener("message", onMessage);
+    });
+    await Promise.all([
+      expect(nextMessage(whiteSocket, ["state"])).resolves.toMatchObject({ type: "state" }),
+      expect(nextMessage(blackSocket, ["state"])).resolves.toMatchObject({ type: "state" })
+    ]);
+
+    const firstResult = nextMessage(whiteSocket, ["move", "error"]);
+    const secondResult = nextMessage(whiteSocket, ["move", "error"]);
+    whiteSocket.send(JSON.stringify({ type: "move", from: "e2", to: "e4" }));
+    whiteSocket.send(JSON.stringify({ type: "move", from: "d2", to: "d4" }));
+    const results = await Promise.all([firstResult, secondResult]);
+    expect(results.map(message => message.type).sort()).toEqual(["error", "move"]);
+    expect(results.find(message => message.type === "error"))
+      .toMatchObject({ message: "Not your turn" });
+    expect(results.find(message => message.type === "move").move.san).toMatch(/^(e4|d4)$/);
+
+    whiteSocket.close();
+    blackSocket.close();
+  });
+
   it("replaces an existing player WebSocket when that player reconnects", async () => {
     const { body: room } = await createRoom("White", "192.0.2.71");
     const firstTicketResponse = await issueTicket(room.roomId, room.token, "192.0.2.72");
