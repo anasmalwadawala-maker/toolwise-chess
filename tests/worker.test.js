@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { env, exports } from "cloudflare:workers";
-import { runDurableObjectAlarm } from "cloudflare:test";
+import { runDurableObjectAlarm, evictDurableObject } from "cloudflare:test";
 
 const worker = exports.default;
 
@@ -453,6 +453,82 @@ describe("Toolwise Chess Worker API", () => {
     second.webSocket.close();
   });
 
+
+  it("preserves authenticated multiplayer WebSockets across Durable Object eviction", async () => {
+    const { body: room } = await createRoom("White", "192.0.2.111");
+    const joinedResponse = await request(`/api/rooms/${room.roomId}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Black" })
+    });
+    const black = await joinedResponse.json();
+    expect(joinedResponse.status).toBe(200);
+
+    const [whiteTicketResponse, blackTicketResponse] = await Promise.all([
+      issueTicket(room.roomId, room.token, "192.0.2.112"),
+      issueTicket(room.roomId, black.token, "192.0.2.113")
+    ]);
+    const [whiteTicket, blackTicket] = await Promise.all([
+      whiteTicketResponse.json(), blackTicketResponse.json()
+    ]);
+    const [whiteResponse, blackResponse] = await Promise.all([
+      request(`/api/rooms/${room.roomId}/ws?ticket=${encodeURIComponent(whiteTicket.ticket)}`, {
+        headers: { upgrade: "websocket" }
+      }),
+      request(`/api/rooms/${room.roomId}/ws?ticket=${encodeURIComponent(blackTicket.ticket)}`, {
+        headers: { upgrade: "websocket" }
+      })
+    ]);
+    expect(whiteResponse.status).toBe(101);
+    expect(blackResponse.status).toBe(101);
+
+    const whiteSocket = whiteResponse.webSocket;
+    const blackSocket = blackResponse.webSocket;
+    whiteSocket.accept();
+    blackSocket.accept();
+
+    const nextMessage = (socket, expectedType) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        socket.removeEventListener("message", onMessage);
+        reject(new Error(`Timed out waiting for WebSocket ${expectedType} message`));
+      }, 2000);
+      const onMessage = event => {
+        const message = JSON.parse(event.data);
+        if (message.type !== expectedType) return;
+        clearTimeout(timer);
+        socket.removeEventListener("message", onMessage);
+        resolve(message);
+      };
+      socket.addEventListener("message", onMessage);
+    });
+
+    await Promise.all([
+      expect(nextMessage(whiteSocket, "state")).resolves.toMatchObject({ type: "state", fen: room.fen }),
+      expect(nextMessage(blackSocket, "state")).resolves.toMatchObject({ type: "state", fen: room.fen })
+    ]);
+
+    const roomStub = env.GAME_ROOMS.get(env.GAME_ROOMS.idFromName(room.roomId));
+    await evictDurableObject(roomStub);
+
+    const blackUpdate = nextMessage(blackSocket, "move");
+    whiteSocket.send(JSON.stringify({ type: "move", from: "e2", to: "e4" }));
+    await expect(blackUpdate).resolves.toMatchObject({
+      type: "move",
+      move: { from: "e2", to: "e4", san: "e4" },
+      fen: expect.stringContaining(" b ")
+    });
+
+    const whiteUpdate = nextMessage(whiteSocket, "move");
+    blackSocket.send(JSON.stringify({ type: "move", from: "e7", to: "e5" }));
+    await expect(whiteUpdate).resolves.toMatchObject({
+      type: "move",
+      move: { from: "e7", to: "e5", san: "e5" },
+      fen: expect.stringContaining(" w ")
+    });
+
+    whiteSocket.close();
+    blackSocket.close();
+  });
 
   it("serializes simultaneous room creation when generated room IDs collide", async () => {
     const randomUUID = vi.spyOn(crypto, "randomUUID")
