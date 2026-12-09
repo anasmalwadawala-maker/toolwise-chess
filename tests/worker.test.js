@@ -391,11 +391,27 @@ describe("Toolwise Chess Worker API", () => {
       expect(nextMessage(blackSocket, ["state"])).resolves.toMatchObject({ type: "state" })
     ]);
 
-    const firstResult = nextMessage(whiteSocket, ["move", "error"]);
-    const secondResult = nextMessage(whiteSocket, ["move", "error"]);
+    const resultsPromise = new Promise((resolve, reject) => {
+      const results = [];
+      const timer = setTimeout(() => {
+        whiteSocket.removeEventListener("message", onMessage);
+        reject(new Error("Timed out waiting for both move results"));
+      }, 2000);
+      const onMessage = event => {
+        const message = JSON.parse(event.data);
+        if (!["move", "error"].includes(message.type)) return;
+        results.push(message);
+        if (results.length === 2) {
+          clearTimeout(timer);
+          whiteSocket.removeEventListener("message", onMessage);
+          resolve(results);
+        }
+      };
+      whiteSocket.addEventListener("message", onMessage);
+    });
     whiteSocket.send(JSON.stringify({ type: "move", from: "e2", to: "e4" }));
     whiteSocket.send(JSON.stringify({ type: "move", from: "d2", to: "d4" }));
-    const results = await Promise.all([firstResult, secondResult]);
+    const results = await resultsPromise;
     expect(results.map(message => message.type).sort()).toEqual(["error", "move"]);
     expect(results.find(message => message.type === "error"))
       .toMatchObject({ message: "Not your turn" });
