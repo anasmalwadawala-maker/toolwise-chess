@@ -34,7 +34,7 @@ npm run build
 ```
 
 ## Prototype limits
-This remains an early prototype, not production-ready. Automated tests cover ticket expiry and replay protection, room-code collision, alarm cleanup, simultaneous room joins and socket replacement on reconnect. The latest observed PR CI run (#59) passed 34 tests across 2 files, built successfully and reported 0 dependency vulnerabilities; it tested the PR merge ref containing branch head `4e1b7f7`. This does not replace real Cloudflare runtime or two-device testing. Dependency lockfile and deterministic `npm ci` installation remain outstanding. Clocks, draw offers, resignation, matchmaking, ratings, chat, AI opponents and profiles are not complete. Do not use this for valuable or competitive games.
+This remains an early prototype, not production-ready. Automated tests cover ticket expiry and replay protection, room-code collision, alarm cleanup, simultaneous room joins, socket replacement on reconnect and WebSocket continuity across Durable Object eviction. The latest observed PR CI run (#63) passed 35 tests across 2 files, built successfully and reported 0 dependency vulnerabilities; it tested the PR merge ref containing branch head `9cb71e6`. This validates the Hibernation API against Cloudflare's local workerd test runtime, but does not replace testing on a deployed Cloudflare account or real Android/desktop devices. Dependency lockfile and deterministic `npm ci` installation remain outstanding. Clocks, draw offers, resignation, matchmaking, ratings, chat, AI opponents and profiles are not complete. Do not use this for valuable or competitive games.
 
 ## Guardrails
 - ₹0 budget; do not enable paid services or incur paid usage.
