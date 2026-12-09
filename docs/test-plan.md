@@ -35,14 +35,20 @@ Run `npm run worker:dev` in one terminal and `npm run dev` in another. Open the 
 - Durable Object alarms expire inactive player sessions and clear abandoned room state.
 - WebSocket message size, message shape, coordinates, promotion and turn order remain validated server-side.
 
+## Automated security coverage now present
+- Ticket expiry and replay protection.
+- Room-code collision retry and simultaneous room creation.
+- Simultaneous join attempts for the final available seat.
+- Rate limits for room creation, joining, ticket issuance and WebSocket upgrades.
+- Expired rate-limit bucket cleanup using a simulated alarm/time test.
+- Reconnection using a fresh one-time ticket; the previous socket is superseded.
+
 ## Remaining release gates
-- Add deterministic collision-retry and ticket-expiry tests.
-- Verify room cleanup with a simulated alarm/time test.
 - Add a tested maximum room lifetime and decide whether a player can renew their 24-hour session.
 - Review rate-limit thresholds with realistic usage and consider a per-room limit in addition to per-IP limits.
 - Add a dependency lockfile and switch CI to `npm ci`.
 - Restrict allowed origins to the final deployed frontend domain before deployment; do not add a production domain until separately approved.
-- Automated tests and production build pass on the feature branch.
+- Automated tests and production build must pass on the latest feature-branch commit.
 - Two-device browser test passes on Android-sized and desktop viewports, including offline/online recovery and refresh.
 - Dependency/license review completed.
 - Cloudflare free-tier quotas and billing behavior rechecked.
