@@ -511,12 +511,20 @@ describe("Toolwise Chess Worker API", () => {
     await evictDurableObject(roomStub);
 
     const blackUpdate = nextMessage(blackSocket, "move");
+    const whiteFirstUpdate = nextMessage(whiteSocket, "move");
     whiteSocket.send(JSON.stringify({ type: "move", from: "e2", to: "e4" }));
-    await expect(blackUpdate).resolves.toMatchObject({
-      type: "move",
-      move: { from: "e2", to: "e4", san: "e4" },
-      fen: expect.stringContaining(" b ")
-    });
+    await Promise.all([
+      expect(blackUpdate).resolves.toMatchObject({
+        type: "move",
+        move: { from: "e2", to: "e4", san: "e4" },
+        fen: expect.stringContaining(" b ")
+      }),
+      expect(whiteFirstUpdate).resolves.toMatchObject({
+        type: "move",
+        move: { from: "e2", to: "e4", san: "e4" },
+        fen: expect.stringContaining(" b ")
+      })
+    ]);
 
     const whiteUpdate = nextMessage(whiteSocket, "move");
     blackSocket.send(JSON.stringify({ type: "move", from: "e7", to: "e5" }));
