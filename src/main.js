@@ -5,6 +5,8 @@ const app = document.querySelector("#app");
 const game = new Chess();
 const files = "abcdefgh";
 const SESSION_KEY = "toolwise-chess-room-v1";
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\\/+$/, "");
+const apiUrl = path => API_BASE_URL + (path.startsWith("/") ? path : "/" + path);
 let selected = null, legal = [], flipped = false, online = false;
 let roomSocket = null, roomToken = null, roomId = null, playerColor = "w";
 let busy = false, reconnectTimer = null, reconnectDelay = 1000, manualLeave = false, connecting = false;
@@ -87,7 +89,7 @@ async function connectSocket() {
   const activeRoomId = roomId;
   const activeToken = roomToken;
   try {
-    const ticketResponse = await fetch(`/api/rooms/${activeRoomId}/ticket`, {
+    const ticketResponse = await fetch(apiUrl(`/api/rooms/${activeRoomId}/ticket`), {
       method: "POST",
       headers: { "Authorization": `Bearer ${activeToken}` }
     });
@@ -102,8 +104,9 @@ async function connectSocket() {
       throw new Error(ticketData.error || "Could not create a secure connection.");
     }
     if (!online || roomId !== activeRoomId || roomToken !== activeToken) return;
-    const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-    const url = `${scheme}//${location.host}/api/rooms/${activeRoomId}/ws?ticket=${encodeURIComponent(ticketData.ticket)}`;
+    const apiOrigin = API_BASE_URL ? new URL(API_BASE_URL, location.href) : location;
+    const scheme = apiOrigin.protocol === "https:" ? "wss:" : "ws:";
+    const url = `${scheme}//${apiOrigin.host}/api/rooms/${activeRoomId}/ws?ticket=${encodeURIComponent(ticketData.ticket)}`;
     const socket = new WebSocket(url);
     roomSocket = socket;
     socket.onopen = () => {
@@ -140,7 +143,7 @@ async function connectSocket() {
   }
 }
 async function roomRequest(path, body) {
-  const response = await fetch(path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+  const response = await fetch(apiUrl(path),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
   const data = await response.json().catch(()=>({error:"Invalid server response"}));
   if (!response.ok) throw new Error(data.error || "Room request failed");
   return data;
