@@ -5,7 +5,7 @@ const app = document.querySelector("#app");
 const game = new Chess();
 const files = "abcdefgh";
 const SESSION_KEY = "toolwise-chess-room-v1";
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\\/+$/, "");
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/+$/, "");
 const apiUrl = path => API_BASE_URL + (path.startsWith("/") ? path : "/" + path);
 let selected = null, legal = [], flipped = false, online = false;
 let roomSocket = null, roomToken = null, roomId = null, playerColor = "w";
