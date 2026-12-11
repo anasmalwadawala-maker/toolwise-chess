@@ -1,0 +1,88 @@
+name: maintenance-checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maintenance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Tests, build and dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Use compatible npm
+        run: |
+          npm install --global npm@11.6.0
+          npm --version
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Run automated tests
+        id: tests
+        run: npm test
+
+      - name: Verify production build
+        id: build
+        run: npm run build
+
+      - name: Audit dependencies
+        id: audit
+        if: always() && steps.tests.outcome == 'success' && steps.build.outcome == 'success'
+        shell: bash
+        run: |
+          set +e
+          npm audit --audit-level=high > dependency-audit.txt 2>&1
+          audit_exit=$?
+          cat dependency-audit.txt
+          {
+            echo "## Dependency security audit"
+            echo '```text'
+            cat dependency-audit.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$audit_exit"
+
+      - name: Write run summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## Toolwise Chess maintenance checks"
+            echo "- Trigger: ${{ github.event_name }}"
+            echo "- Commit: ${{ github.sha }}"
+            echo "- Tests: ${{ steps.tests.outcome || 'not run' }}"
+            echo "- Build: ${{ steps.build.outcome || 'not run' }}"
+            echo "- Dependency audit: ${{ steps.audit.outcome || 'not run' }}"
+            echo
+            echo "No code is auto-fixed, merged, or deployed by this workflow."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload dependency audit report
+        if: always() && hashFiles('dependency-audit.txt') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit-${{ github.run_number }}
+          path: dependency-audit.txt
+          if-no-files-found: ignore
+          retention-days: 14
