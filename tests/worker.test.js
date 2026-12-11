@@ -594,6 +594,30 @@ describe("Toolwise Chess Worker API", () => {
     }
   });
 
+  it("answers approved CORS preflight requests for the separate frontend", async () => {
+    const response = await request("/api/rooms", {
+      method: "OPTIONS",
+      headers: {
+        origin: "http://localhost:5173",
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "content-type,authorization"
+      }
+    });
+    expect(response.status).toBe(204);
+    expect(response.headers.get("access-control-allow-origin")).toBe("http://localhost:5173");
+    expect(response.headers.get("access-control-allow-methods")).toContain("POST");
+    expect(response.headers.get("access-control-allow-headers")).toContain("Authorization");
+  });
+
+  it("adds CORS headers to approved cross-origin API responses", async () => {
+    const response = await request("/health", {
+      headers: { origin: "http://localhost:5173" }
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("access-control-allow-origin")).toBe("http://localhost:5173");
+    expect(response.headers.get("vary")).toBe("Origin");
+  });
+
   it("rejects requests from an unapproved origin", async () => {
     const response = await request("/api/rooms", {
       method: "POST",
