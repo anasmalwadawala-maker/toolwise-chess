@@ -34,7 +34,7 @@ npm run build
 ```
 
 ## Prototype limits
-This remains an early prototype, not production-ready. Automated tests cover ticket expiry and replay protection, room-code collision, alarm cleanup, simultaneous room joins, socket replacement on reconnect, WebSocket continuity across Durable Object eviction and concurrent single-use ticket replay protection. The latest observed PR CI run (#65) passed 36 tests across 2 files, built successfully and reported 0 dependency vulnerabilities; it tested the PR merge ref containing branch head `3d3f877`. This validates the Hibernation API against Cloudflare's local workerd test runtime, but does not replace testing on a deployed Cloudflare account or real Android/desktop devices. Dependency lockfile and deterministic `npm ci` installation remain outstanding. Clocks, draw offers, resignation, matchmaking, ratings, chat, AI opponents and profiles are not complete. Do not use this for valuable or competitive games.
+This remains an early prototype, not production-ready. Automated tests cover ticket expiry and replay protection, room-code collision, alarm cleanup, simultaneous room joins, socket replacement on reconnect, WebSocket continuity across Durable Object eviction, concurrent single-use ticket replay, CORS preflight and approved-origin response headers. Earlier CI runs passed the security suite and build; the latest deterministic `npm ci` verification run (#71) is currently queued. This validates the Hibernation API against Cloudflare's local workerd test runtime, but does not replace testing on a deployed Cloudflare account or real Android/desktop devices. Clocks, draw offers, resignation, matchmaking, ratings, chat, AI opponents and profiles are not complete. Do not use this for valuable or competitive games.
 
 ## Guardrails
 - ₹0 budget; do not enable paid services or incur paid usage.
@@ -44,7 +44,7 @@ This remains an early prototype, not production-ready. Automated tests cover tic
 - Original design and assets only.
 
 ## Verification status
-Security hardening is being developed on the separate `security/harden-multiplayer-auth-rate-limits` branch. It is not deployed. CI run #59 passed for the PR merge ref containing the latest branch head. Manual Cloudflare Hibernation behavior, two-device testing (Android and desktop), offline/online recovery and refresh testing remain release gates. Cloudflare Workers and SQLite-backed Durable Objects have published Free-plan allowances, but this account's actual plan, billing settings and spending controls remain unverified because the connected account does not grant Billing Read permission. No deployment or paid resources are authorized.
+Security hardening is being developed on the separate `security/harden-multiplayer-auth-rate-limits` branch. It is not deployed. CI run #71 is queued for the latest branch changes; previous CI runs #66 and #68 passed. Manual Cloudflare Hibernation behavior, two-device testing (Android and desktop), offline/online recovery and refresh testing remain release gates. Cloudflare Workers and SQLite-backed Durable Objects have published Free-plan allowances, but this account's actual plan, billing settings and spending controls remain unverified because the connected account does not grant Billing Read permission. No deployment or paid resources are authorized.
 
 ## Separate frontend and Worker hosting
 
