@@ -45,3 +45,11 @@ This remains an early prototype, not production-ready. Automated tests cover tic
 
 ## Verification status
 Security hardening is being developed on the separate `security/harden-multiplayer-auth-rate-limits` branch. It is not deployed. CI run #59 passed for the PR merge ref containing the latest branch head. Manual Cloudflare Hibernation behavior, two-device testing (Android and desktop), offline/online recovery and refresh testing remain release gates. Cloudflare Workers and SQLite-backed Durable Objects have published Free-plan allowances, but this account's actual plan, billing settings and spending controls remain unverified because the connected account does not grant Billing Read permission. No deployment or paid resources are authorized.
+
+## Separate frontend and Worker hosting
+
+The frontend can target a separately hosted Worker by setting `VITE_API_BASE_URL` at build time. Copy `.env.example` to `.env.local` for local development or configure the same variable in the frontend host's build settings. Use the Worker origin only (for example, `https://your-worker.example.workers.dev`), without an `/api` suffix.
+
+The Worker must allow the exact frontend origin in its `ALLOWED_ORIGINS` variable, as a comma-separated list. Keep localhost entries for local development and add the real HTTPS frontend origin only when its hostname is known. The Worker handles CORS preflight for JSON and Authorization requests and rejects unapproved browser origins. WebSocket upgrades also enforce the same Origin allowlist.
+
+For local same-origin development, leave `VITE_API_BASE_URL` empty; Vite proxies API and WebSocket traffic to the local Worker.
