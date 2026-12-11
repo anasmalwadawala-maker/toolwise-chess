@@ -1,7 +1,7 @@
 name: verify
 on:
   push:
-    branches: [main]
+    branches: [main, security/harden-multiplayer-auth-rate-limits]
   pull_request:
     branches: [main]
   workflow_dispatch:
