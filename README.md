@@ -4,12 +4,16 @@
 
 ## Current prototype
 - Local chess with legal moves, promotion, undo, restart, board flip, move history and captured pieces.
-- Private room creation and joining through a Cloudflare Worker API.
-- WebSocket client sends moves to the server; the server validates legal moves and broadcasts authoritative FEN.
-- Durable Object persists the current FEN and player tokens.
-- Private-room reconnect support: session-only credentials are retained in the current browser tab, reconnect attempts use increasing delays, and the server sends the latest board state after reconnect or refresh.
-- WebSocket replacement is guarded so a stale connection cannot remove the newer connection from the room.
-- Chess rules unit tests and a GitHub Actions test/build workflow.
+- Private online rooms with 12-character room codes.
+- Cloudflare Worker API and SQLite-backed Durable Objects hold authoritative game state.
+- Random 256-bit player tokens expire after 24 hours.
+- WebSocket authentication uses 256-bit, single-use connection tickets that expire after 60 seconds; the long-lived player token is not placed in the WebSocket URL.
+- Per-IP rate limits cover room creation, joining, ticket issuance and WebSocket upgrades.
+- Durable Object alarms expire inactive player sessions and clear abandoned room state.
+- Server validates player identity, turn order, move coordinates, promotion and legal moves.
+- WebSockets use the Durable Object Hibernation API, with per-socket player identity stored in serialized attachments.
+- Reconnection requests a fresh one-time ticket and receives the latest authoritative game state.
+- Chess rules and Worker API tests run through GitHub Actions.
 
 ## Run locally (two terminals)
 Terminal 1 — Worker:
@@ -29,15 +33,23 @@ npm test
 npm run build
 ```
 
-## MVP 0.1 limits
-This remains an early prototype, not production-ready. Reconnection logic is implemented but has not yet been verified in a real two-device session. Clocks, draw offers, resign UI, matchmaking, ratings, chat, AI opponents, profiles and full security hardening are not complete. Room codes are eight characters and guest tokens currently have no expiry. Do not use this for valuable or competitive games.
+## Prototype limits
+This remains an early prototype, not production-ready. Automated tests cover ticket expiry and replay protection, room-code collision, alarm cleanup, simultaneous room joins, socket replacement on reconnect, WebSocket continuity across Durable Object eviction, concurrent single-use ticket replay, CORS preflight and approved-origin response headers. Earlier CI runs passed the security suite and build; the latest deterministic `npm ci` verification run (#71) is currently queued. This validates the Hibernation API against Cloudflare's local workerd test runtime, but does not replace testing on a deployed Cloudflare account or real Android/desktop devices. Clocks, draw offers, resignation, matchmaking, ratings, chat, AI opponents and profiles are not complete. Do not use this for valuable or competitive games.
 
 ## Guardrails
 - ₹0 budget; do not enable paid services or incur paid usage.
-- No deployment or public launch without separate approval.
+- No deployment, merge or public launch without separate approval.
 - Preserve the existing Toolwise Daily repository and all 50 tools.
 - No betting, wagers or gambling mechanics.
 - Original design and assets only.
 
 ## Verification status
-The latest source changes are committed, but npm install, automated tests, production build, browser checks and a live two-device multiplayer/reconnection session have not been executed or confirmed in this work session. Do not treat the prototype as verified until those checks pass. Check the repository's Actions tab for workflow results.
+Security hardening is being developed on the separate `security/harden-multiplayer-auth-rate-limits` branch. It is not deployed. CI run #71 is queued for the latest branch changes; previous CI runs #66 and #68 passed. Manual Cloudflare Hibernation behavior, two-device testing (Android and desktop), offline/online recovery and refresh testing remain release gates. Cloudflare Workers and SQLite-backed Durable Objects have published Free-plan allowances, but this account's actual plan, billing settings and spending controls remain unverified because the connected account does not grant Billing Read permission. No deployment or paid resources are authorized.
+
+## Separate frontend and Worker hosting
+
+The frontend can target a separately hosted Worker by setting `VITE_API_BASE_URL` at build time. Copy `.env.example` to `.env.local` for local development or configure the same variable in the frontend host's build settings. Use the Worker origin only (for example, `https://your-worker.example.workers.dev`), without an `/api` suffix.
+
+The Worker must allow the exact frontend origin in its `ALLOWED_ORIGINS` variable, as a comma-separated list. Keep localhost entries for local development and add the real HTTPS frontend origin only when its hostname is known. The Worker handles CORS preflight for JSON and Authorization requests and rejects unapproved browser origins. WebSocket upgrades also enforce the same Origin allowlist.
+
+For local same-origin development, leave `VITE_API_BASE_URL` empty; Vite proxies API and WebSocket traffic to the local Worker.

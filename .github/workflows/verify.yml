@@ -23,6 +23,6 @@ jobs:
       # the Arborist optional-peer dependency-tree crash with Vitest 4.1.
       - run: npm install --global npm@11.6.0
       - run: npm --version
-      - run: npm install
+      - run: npm ci
       - run: npm test
       - run: npm run build
