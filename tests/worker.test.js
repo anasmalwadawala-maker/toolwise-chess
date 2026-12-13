@@ -64,6 +64,22 @@ describe("Toolwise Chess Worker API", () => {
     expect(joined.fen).toBe(room.fen);
   });
 
+  it("allows only one player to claim the final seat when joins race", async () => {
+    const { body: room } = await createRoom("White");
+    const join = name => request(`/api/rooms/${room.roomId}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name })
+    });
+    const attempts = await Promise.all(
+      ["Black One", "Black Two"].map(async name => ({ name, response: await join(name) }))
+    );
+    expect(attempts.map(({ response }) => response.status).sort()).toEqual([200, 409]);
+    const successful = attempts.find(({ response }) => response.status === 200);
+    expect(successful).toBeDefined();
+    expect((await successful.response.json()).color).toBe("b");
+  });
+
   it("rejects a third player when the room is full", async () => {
     const { body: room } = await createRoom();
     await request(`/api/rooms/${room.roomId}`, {
@@ -154,6 +170,34 @@ describe("Toolwise Chess Worker API", () => {
       type: "move",
       move: { from: "e2", to: "e4", san: "e4" },
       fen: expect.stringContaining(" b ")
+    });
+
+    // Two same-turn messages sent back-to-back must not both mutate the game.
+    const blackRejected = nextBlackMessage("error");
+    const whiteConcurrentUpdate = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        whiteSocket.removeEventListener("message", onMessage);
+        reject(new Error("Timed out waiting for the concurrent move broadcast"));
+      }, 2000);
+      const onMessage = event => {
+        const message = JSON.parse(event.data);
+        if (message.type !== "move") return;
+        clearTimeout(timer);
+        whiteSocket.removeEventListener("message", onMessage);
+        resolve(message);
+      };
+      whiteSocket.addEventListener("message", onMessage);
+    });
+    blackSocket.send(JSON.stringify({ type: "move", from: "e7", to: "e5" }));
+    blackSocket.send(JSON.stringify({ type: "move", from: "d7", to: "d5" }));
+    await expect(blackRejected).resolves.toMatchObject({
+      type: "error",
+      message: "Not your turn"
+    });
+    await expect(whiteConcurrentUpdate).resolves.toMatchObject({
+      type: "move",
+      move: { from: "e7", to: "e5", san: "e5" },
+      fen: expect.stringContaining(" w ")
     });
 
     whiteSocket.close();
