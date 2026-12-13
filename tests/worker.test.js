@@ -156,6 +156,34 @@ describe("Toolwise Chess Worker API", () => {
       fen: expect.stringContaining(" b ")
     });
 
+    // Two same-turn messages sent back-to-back must not both mutate the game.
+    const blackRejected = nextBlackMessage("error");
+    const whiteConcurrentUpdate = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        whiteSocket.removeEventListener("message", onMessage);
+        reject(new Error("Timed out waiting for the concurrent move broadcast"));
+      }, 2000);
+      const onMessage = event => {
+        const message = JSON.parse(event.data);
+        if (message.type !== "move") return;
+        clearTimeout(timer);
+        whiteSocket.removeEventListener("message", onMessage);
+        resolve(message);
+      };
+      whiteSocket.addEventListener("message", onMessage);
+    });
+    blackSocket.send(JSON.stringify({ type: "move", from: "e7", to: "e5" }));
+    blackSocket.send(JSON.stringify({ type: "move", from: "d7", to: "d5" }));
+    await expect(blackRejected).resolves.toMatchObject({
+      type: "error",
+      message: "Not your turn"
+    });
+    await expect(whiteConcurrentUpdate).resolves.toMatchObject({
+      type: "move",
+      move: { from: "e7", to: "e5", san: "e5" },
+      fen: expect.stringContaining(" w ")
+    });
+
     whiteSocket.close();
     blackSocket.close();
   });
